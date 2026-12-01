@@ -558,6 +558,113 @@ ol.upper-alpha {
 }
 }
 
+/* Paper-test markup from the course site (cs161.css): fixed-column grid
+   lists, check/radio lists, and write-in blanks. Here they are display
+   only; answers are typed into each question's answer box. */
+.gridlist-2, .gridlist-3 {
+	display: grid;
+	padding-left: 0;
+	gap: 0.5rem 1rem;
+}
+.gridlist-2 {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gridlist-3 {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gridlist-2 > li, .gridlist-3 > li {
+	list-style-type: none;
+	min-width: 0;
+}
+.gridlist-2 > li > pre, .gridlist-3 > li > pre {
+	overflow: auto;
+	margin-bottom: 0;
+}
+.list-unstyled, .fillin-list {
+	list-style-type: none;
+	padding-left: 0;
+}
+.checklist, .radiolist {
+	list-style-type: none;
+	padding-left: 0;
+}
+.checklist > li, .radiolist > li {
+	position: relative;
+	padding-left: 1.6em;
+	margin-bottom: 0.25em;
+}
+.checklist > li::before, .radiolist > li::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0.2em;
+	width: 1.05em;
+	height: 1.05em;
+	box-sizing: border-box;
+	border: 1.5px solid #000;
+	background: #fff;
+}
+.radiolist > li::before {
+	border-radius: 50%;
+}
+ol.checklist, ol.radiolist {
+	counter-reset: boxlist;
+}
+ol.checklist > li, ol.radiolist > li {
+	counter-increment: boxlist;
+	padding-left: 2.75em;
+}
+ol.checklist > li::after, ol.radiolist > li::after {
+	content: counter(boxlist) ".";
+	position: absolute;
+	left: 1.6em;
+	top: 0;
+}
+ol.upper-alpha.checklist > li::after, ol.upper-alpha.radiolist > li::after {
+	content: counter(boxlist, upper-alpha) ".";
+}
+.list-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 2.5rem;
+}
+.fillin {
+	display: inline-block;
+	min-width: 10em;
+	height: 1em;
+	margin: 0 0.25em;
+	border-bottom: 1px solid #000;
+	vertical-align: baseline;
+}
+.fillin-s {
+	min-width: 4em;
+}
+.fillin-l {
+	min-width: 18em;
+}
+.fillin-list {
+	line-height: 2;
+}
+.fillin-row {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 1.5rem;
+	list-style-type: none;
+	padding-left: 0;
+}
+.fillin-row > li {
+	display: flex;
+	align-items: baseline;
+	white-space: nowrap;
+}
+.fillin-row > li > .fillin {
+	flex: 1;
+	min-width: 0;
+	margin-right: 0;
+}
+
 
 /* body */
 div.body {
