@@ -2802,8 +2802,6 @@ class PsetView {
                 }
             }
         }
-        $bts = $no_heading ? [] : $this->_diff_buttons($dinfo, $hide_left, $hide_source);
-
         if (!$only_content) {
             echo '<div class="pa-dg pa-filediff-ctr',
                 $expand ? " pa-filediff-open" : "",
