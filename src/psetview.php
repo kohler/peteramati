@@ -110,6 +110,8 @@ class PsetView {
     private $_diff_tabwidth;
     /** @var ?LineNotesOrder */
     private $_diff_lnorder;
+    /** @var ?HideLines */
+    public $hidelines;
 
     private function __construct(Pset $pset, Contact $user, Contact $viewer) {
         $this->conf = $pset->conf;
@@ -2568,6 +2570,11 @@ class PsetView {
             $dctx->lnorder->set_diff($diff);
         }
 
+        if ($this->hidelines) {
+            $this->hidelines->expand_diff($diff);
+            $dctx->lnorder && $dctx->lnorder->set_hidelines($this->hidelines);
+        }
+
         // restrict diff
         $ndiff = [];
         foreach ($diff as $fn => $diffi) {
@@ -2878,8 +2885,9 @@ class PsetView {
                 '</div><div class="pa-dg">';
         }
         $curanno = new PsetViewAnnoState($file, $tabid);
-        foreach ($dinfo as $l) {
-            $this->echo_line_diff($l, $linenotes, $lineanno, $curanno, $dinfo);
+        foreach ($dinfo as $i => $l) {
+            $hidden = $this->hidelines && $this->hidelines->hides_entry($dinfo, $i);
+            $this->echo_line_diff($l, $linenotes, $lineanno, $curanno, $dinfo, $hidden);
         }
         if ($has_grade_range) {
             echo '</div></div>'; // end div.pa-dg div.pa-dg.pa-with-sidebar
@@ -2903,8 +2911,9 @@ class PsetView {
 
     /** @param array{string,?int,?int,string,?int} $l
      * @param array<string,LineNote> $linenotes
-     * @param DiffInfo $dinfo */
-    private function echo_line_diff($l, $linenotes, $lineanno, $curanno, $dinfo) {
+     * @param DiffInfo $dinfo
+     * @param bool $hidden */
+    private function echo_line_diff($l, $linenotes, $lineanno, $curanno, $dinfo, $hidden) {
         if ($l[0] === "@") {
             $cl = " pa-gx ui";
             if (($r = $dinfo->current_expandmark())) {
@@ -2912,6 +2921,7 @@ class PsetView {
             }
             $cx = strlen($l[3]) > 76 ? substr($l[3], 0, 76) . "..." : $l[3];
             $x = [$cl, "pa-dcx", "", "", $cx];
+            $hidden = false;
         } else if ($l[0] === " ") {
             $x = [" pa-gc", "pa-dd", $l[1], $l[2], $l[3]];
         } else if ($l[0] === "-") {
@@ -2924,6 +2934,11 @@ class PsetView {
 
         $aln = $x[2] ? "a" . $x[2] : "";
         $bln = $x[3] ? "b" . $x[3] : "";
+        if ($hidden && $x[0]) {
+            $x[0] .= " pa-redacted";
+            $x[4] = HideLines::redacted_text("{$dinfo->filename}:{$aln}:{$bln}");
+            $linenotes = null;
+        }
         $ala = $aln && isset($lineanno[$aln]) ? $lineanno[$aln] : null;
 
         if ($ala && ($ala->grade_first || $ala->grade_last)) {
@@ -3003,7 +3018,7 @@ class PsetView {
                 ($nonl ? "</div></div>\n" : "\n</div></div>\n");
         }
 
-        if ($bln && isset($lineanno[$bln]) && $lineanno[$bln]->warnings !== null) {
+        if ($bln && !$hidden && isset($lineanno[$bln]) && $lineanno[$bln]->warnings !== null) {
             echo '<div class="pa-dl pa-gn" data-landmark="', $bln, '"><div class="pa-warnbox"><div class="pa-warncontent need-format" data-format="2">', htmlspecialchars(join("", $lineanno[$bln]->warnings)), '</div></div></div>';
             $this->need_format = true;
         }

@@ -9,6 +9,7 @@ import { dropmenu } from "./dropmenu.js";
 import { hoturl } from "./hoturl.js";
 import { html_id_encode, html_id_decode } from "./encoders.js";
 import { active_scroll_anchor } from "./note-edit.js";
+import { Bubble } from "./tooltip.js";
 
 
 const BACKWARD = 1;
@@ -62,10 +63,12 @@ export class Filediff {
             return new ImmediatePromise(this);
         }
         const p = this.element.closest(".pa-psetinfo"),
-            wdiff = hasClass(this.element, "pa-wdiff");
+            wdiff = hasClass(this.element, "pa-wdiff"),
+            showlines = this.element.getAttribute("data-pa-showlines");
         removeClass(this.element, "need-load");
         return new Promise(resolve => {
-            $.ajax(hoturl("api/filediff", {psetinfo: p, wdiff: wdiff ? 1 : null}), {
+            const hidelines = new URLSearchParams(location.search).get("hidelines");
+            $.ajax(hoturl("api/filediff", {psetinfo: p, wdiff: wdiff ? 1 : null, hidelines: hidelines || null, showlines: showlines}), {
                 type: "GET", cache: false, dataType: "json",
                 data: {
                     file: this.file,
@@ -77,6 +80,7 @@ export class Filediff {
                         const p = this.element.parentElement;
                         this.element && this.element.remove();
                         this.element = $(data.content_html)[0];
+                        showlines && this.element.setAttribute("data-pa-showlines", showlines);
                         p.appendChild(this.element);
                         this.decorate();
                         $pa.render_text_page();
@@ -84,6 +88,17 @@ export class Filediff {
                     resolve(this);
                 }
             })
+        });
+    }
+    reload() {
+        const old = this.element,
+            view = ["pa-hide-left", "pa-hide-comments", "pa-hide-source"];
+        addClass(old, "need-load");
+        return this.load().then(fd => {
+            for (const c of view) {
+                toggleClass(fd.element, c, hasClass(old, c));
+            }
+            return fd;
         });
     }
     load_if(show) {
@@ -801,8 +816,83 @@ if (!hasClass(document.body, "want-grgraph-hash")) {
     }).on("hashchange", function () {
         goto_hash(location.href);
     });
+    // A link to the current fragment fires no `hashchange`
+    $(document).on("click", "a", function (evt) {
+        if (this.href === location.href
+            && goto_hash_re.test(this.href)
+            && !this.target
+            && event_key.is_default_a(evt)) {
+            evt.preventDefault();
+            goto_hash(location.href);
+        }
+    });
     $(function () { goto_hash(location.href); });
 }
+
+let redacted_hint = null;
+
+function show_redacted_hint(evt) {
+    redacted_hint && redacted_hint();
+    const bub = Bubble({content: "Command-Shift-click to reveal these lines", class: "tooltip", anchor: "v"})
+            .at(evt.clientX + window.scrollX, evt.clientY + window.scrollY),
+        to = setTimeout(close, 4000);
+    function close() {
+        bub.remove();
+        clearTimeout(to);
+        document.removeEventListener("pointerdown", close, true);
+        document.removeEventListener("keydown", close, true);
+        redacted_hint === close && (redacted_hint = null);
+    }
+    document.addEventListener("pointerdown", close, true);
+    document.addEventListener("keydown", close, true);
+    redacted_hint = close;
+}
+
+// Command-Shift-click on a redacted line reveals its section of redacted lines
+function reveal_redacted(evt) {
+    if (evt.button !== 0) {
+        return;
+    } else if (!evt.metaKey || !evt.shiftKey) {
+        if (event_key.modcode(evt) === 0 && window.getSelection().isCollapsed) {
+            show_redacted_hint(evt);
+        }
+        return;
+    }
+    evt.preventDefault();
+    redacted_hint && redacted_hint();
+    const dl = this, fd = Filediff.closest(dl), bounds = [null, null, null, null];
+    function include(e) {
+        for (let i = 0; i !== 2; ++i) {
+            const lm = +e.children[i].getAttribute("data-landmark");
+            if (lm) {
+                bounds[2 * i] = Math.min(bounds[2 * i] ?? lm, lm);
+                bounds[2 * i + 1] = Math.max(bounds[2 * i + 1] ?? lm, lm);
+            }
+        }
+    }
+    for (const flags of [BACKWARD, 0]) {
+        for (const ln of Linediff.all(dl, flags)) {
+            if (hasClass(ln.element, "pa-redacted")) {
+                include(ln.element);
+            } else if (ln.is_source() || hasClass(ln.element, "pa-gx")) {
+                break;
+            }
+        }
+    }
+    const fid = "F" + html_id_encode(fd.file), show = [];
+    bounds[0] && show.push(`La${bounds[0]}-${bounds[1]}${fid}`);
+    bounds[2] && show.push(`Lb${bounds[2]}-${bounds[3]}${fid}`);
+    const old = fd.element.getAttribute("data-pa-showlines");
+    fd.element.setAttribute("data-pa-showlines", (old ? old + "," : "") + show.join(","));
+    const blm = dl.children[1].getAttribute("data-landmark"),
+        lineid = blm ? "b" + blm : "a" + dl.children[0].getAttribute("data-landmark"),
+        top = dl.getBoundingClientRect().top;
+    fd.reload().then(() => fd.line(lineid)).then(ln => {
+        window.scrollBy(0, ln.element.getBoundingClientRect().top - top);
+    }).catch(() => {});
+}
+
+$(document).on("click", ".pa-redacted", reveal_redacted);
 
 handle_ui.on("pa-gx", function (evt) {
     new Linediff(evt.currentTarget).expand();

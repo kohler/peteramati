@@ -306,6 +306,79 @@ final class DiffInfo implements Iterator {
         return null;
     }
 
+    /** Return the last line number on side `$off` if the diff extends to
+     * the end of the file, otherwise null.
+     * @param 1|2 $off
+     * @return ?int */
+    function eof_line($off) {
+        if ($this->_diffsz === 0 || $this->_diff[$this->_diffsz - 4] === "@") {
+            return null;
+        }
+        for ($p = $this->_diffsz - 4; $p >= 0; $p -= 4) {
+            if ($this->_diff[$p + $off] !== null) {
+                return $this->_diff[$p + $off];
+            }
+        }
+        return null;
+    }
+
+    /** Return the indexes of entries covered by `$ranges`. A line with no
+     * number on a range's side (an insertion for an `a` range, a deletion
+     * for a `b` range) is covered if both its neighboring numbered lines are.
+     * @param list<array{1|2,int,int}> $ranges
+     * @return array<int,true> */
+    function covered_entries($ranges) {
+        $covered = [];
+        foreach ([1, 2] as $off) {
+            $rs = array_filter($ranges, function ($r) use ($off) {
+                return $r[0] === $off;
+            });
+            if (empty($rs)) {
+                continue;
+            }
+            // `$before[$i]`: last numbered line at or before entry `$i`
+            // in the same hunk (0 if none)
+            $before = [];
+            $ln = 0;
+            for ($p = 0; $p < $this->_diffsz; $p += 4) {
+                if ($this->_diff[$p] === "@") {
+                    $ln = 0;
+                } else if ($this->_diff[$p + $off] !== null) {
+                    $ln = $this->_diff[$p + $off];
+                }
+                $before[$p >> 2] = $ln;
+            }
+            $after = null;
+            for ($p = $this->_diffsz - 4; $p >= 0; $p -= 4) {
+                $ch = $this->_diff[$p];
+                if ($ch === "@") {
+                    $after = null;
+                    continue;
+                }
+                $v = $this->_diff[$p + $off];
+                if ($v !== null) {
+                    $after = $v;
+                    $lo = $hi = $v;
+                } else if (($b = $before[$p >> 2]) > 0) {
+                    $lo = $b;
+                    $hi = $b + 1;
+                } else if ($after !== null) {
+                    $lo = $after - 1;
+                    $hi = $after;
+                } else {
+                    continue;
+                }
+                foreach ($rs as $r) {
+                    if ($lo >= $r[1] && $hi <= $r[2]) {
+                        $covered[$p >> 2] = true;
+                        break;
+                    }
+                }
+            }
+        }
+        return $covered;
+    }
+
     /** @param int $off
      * @param int $line
      * @return int */

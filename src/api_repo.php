@@ -273,6 +273,10 @@ class Repo_API {
         if (empty($diff)) {
             return ["ok" => false, "error" => "No diff."];
         }
+        if (($info->hidelines = HideLines::parse($qreq->hidelines, $qreq->showlines))) {
+            $info->hidelines->expand_diff($diff);
+            $lnorder->set_hidelines($info->hidelines);
+        }
         ob_start();
         foreach ($diff as $file => $dinfo) {
             $info->echo_file_diff($file, $dinfo, $lnorder, ["expand" => true, "only_content" => true]);

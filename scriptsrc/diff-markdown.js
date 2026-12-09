@@ -494,7 +494,7 @@ Filediff.define_method("highlight", function () {
         if (type & 2) {
             hlstatei = result.top;
         }
-        if (ishl) {
+        if (ishl || hasClass(e, "pa-redacted")) {
             continue;
         }
         ce.innerHTML = result.value;

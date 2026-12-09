@@ -646,6 +646,7 @@ function pa_linenote(event) {
     if (event.button !== 0
         || !dl
         || hasClass(dl, "pa-gx")
+        || hasClass(dl, "pa-redacted")
         || event.target.matches("button, a, textarea, input, label")
         || event.target.closest(".pa-note-suggestions")) {
         return;
@@ -687,6 +688,9 @@ function pa_linenote(event) {
 }
 
 function make_linenote(event) {
+    if (hasClass(curline.element, "pa-redacted")) {
+        return false;
+    }
     const note = Note.near(curline), tr = note.force_element();
     capture_scroll_at = performance.now();
     if (hasClass(tr, "editing")) {

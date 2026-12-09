@@ -3459,6 +3459,10 @@ code, .pa-da, .pa-db, .pa-dd, .pa-dcx,
 .pa-dcx {
 	color: rgba(0, 0, 0, 0.5);
 }
+.pa-redacted > .pa-dd {
+	color: rgba(0, 0, 0, 0.35);
+	user-select: none;
+}
 .pa-gx {
 	background-color: #f3f3ff;
 }

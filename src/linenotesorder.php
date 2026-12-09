@@ -16,6 +16,8 @@ class LineNotesOrder {
     private $diff = [];
     /** @var bool */
     public $has_linenotes_in_diff = false;
+    /** @var ?HideLines */
+    private $hidelines;
     /** @var bool
      * @readonly */
     public $view_grades;
@@ -101,6 +103,15 @@ class LineNotesOrder {
                 $this->fileorder[$file] = count($this->fileorder) + 1;
         }
     }
+    function set_hidelines(?HideLines $hidelines) {
+        $this->hidelines = $hidelines;
+    }
+    /** @param LineNote $note
+     * @return bool */
+    private function is_listed($note) {
+        return !$note->is_empty()
+            && (!$this->hidelines || !$this->hidelines->hides_note($note, $this->diff ?? []));
+    }
     private function ensure_sorted() {
         if (!$this->sorted) {
             usort($this->lnseq, [$this, "compare"]);
@@ -112,7 +123,12 @@ class LineNotesOrder {
     /** @return list<LineNote> */
     function seq() {
         $this->ensure_sorted();
-        return $this->lnseq;
+        if (!$this->hidelines) {
+            return $this->lnseq;
+        }
+        return array_values(array_filter($this->lnseq, function ($note) {
+            return !$this->hidelines->hides_note($note, $this->diff ?? []);
+        }));
     }
     /** @param LineNote $note
      * @return ?LineNote */
@@ -121,7 +137,7 @@ class LineNotesOrder {
         $seq = $note->seqpos;
         while ($seq !== null && $seq !== count($this->lnseq) - 1) {
             ++$seq;
-            if (!$this->lnseq[$seq]->is_empty()) {
+            if ($this->is_listed($this->lnseq[$seq])) {
                 return $this->lnseq[$seq];
             }
         }
@@ -134,7 +150,7 @@ class LineNotesOrder {
         $seq = $note->seqpos;
         while ($seq !== null && $seq !== 0) {
             --$seq;
-            if (!$this->lnseq[$seq]->is_empty()) {
+            if ($this->is_listed($this->lnseq[$seq])) {
                 return $this->lnseq[$seq];
             }
         }
