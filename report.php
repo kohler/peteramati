@@ -47,7 +47,7 @@ class Report_Page {
         if (!$this->fields) {
             if ($this->report === "git" && !$pset->gitless) {
                 $this->filename = "git";
-                $this->add_fields("last", "first", "email", "user", "id", "year", "repo", "hash", "isgrade", "commitat");
+                $this->add_fields("last", "first", "email", "user", "leaderboard_name", "id", "year", "repo", "hash", "isgrade", "commitat");
             } else if ($this->report === "githistory" && !$pset->gitless) {
                 $this->filename = "githistory";
                 $this->add_fields("user", "repo", "commitat", "hash", "isgrade", "subject");
@@ -98,6 +98,8 @@ class Report_Page {
                 $x[$f] = $info->user->github_username ? : $info->user->huid;
             } else if ($f === "anon_user") {
                 $x[$f] = $info->user->anon_username;
+            } else if ($f === "leaderboard_name") {
+                $x[$f] = $info->user->leaderboard_name;
             } else if ($f === "year") {
                 $x[$f] = $info->user->studentYear;
             } else if ($f === "repo") {
@@ -158,7 +160,7 @@ class Report_Page {
         $fobj = [];
         $gfc = new GradeFormulaCompiler($this->conf);
         foreach ($this->fields as $ft) {
-            if (in_array($ft, ["first", "last", "email", "user", "anon_user", "year", "huid", "id", "repo", "hash", "commitat", "isgrade", "subject"])) {
+            if (in_array($ft, ["first", "last", "email", "user", "anon_user", "leaderboard_name", "year", "huid", "id", "repo", "hash", "commitat", "isgrade", "subject"])) {
                 $fobj[] = $ft;
             } else if (($ge = $this->pset->gradelike_by_key($ft))) {
                 $fobj[] = $ge;
