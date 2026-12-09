@@ -17,6 +17,8 @@ class Report_Page {
     public $pset;
     /** @var Qrequest */
     public $qreq;
+    /** @var bool */
+    public $anonymous;
     /** @var Contact */
     public $viewer;
     /** @var string */
@@ -31,33 +33,46 @@ class Report_Page {
     function __construct(Pset $pset, Qrequest $qreq, Contact $viewer) {
         $this->conf = $viewer->conf;
         $this->pset = $pset;
+        $this->anonymous = friendly_boolean($qreq->anonymous) ?? $this->pset->anonymous;
         $this->qreq = $qreq;
         $this->viewer = $viewer;
         $this->report = $qreq->report ?? "default";
         foreach ($this->pset->reports as $report) {
             if ($report->key === $this->report) {
                 $this->filename = $report->filename ?? $report->key;
-                $this->fields = $report->fields;
+                $this->add_fields(...$report->fields);
                 break;
             }
         }
         if (!$this->fields) {
             if ($this->report === "git" && !$pset->gitless) {
                 $this->filename = "git";
-                $this->fields = ["last", "first", "email", "user", "id", "year", "repo", "hash", "isgrade", "commitat"];
+                $this->add_fields("last", "first", "email", "user", "id", "year", "repo", "hash", "isgrade", "commitat");
             } else if ($this->report === "githistory" && !$pset->gitless) {
                 $this->filename = "githistory";
-                $this->fields = ["user", "repo", "commitat", "hash", "isgrade", "subject"];
+                $this->add_fields("user", "repo", "commitat", "hash", "isgrade", "subject");
                 $this->want_history = true;
             } else if ($this->report === "default") {
                 $this->filename = "grades";
-                $this->fields = ["last", "first", "email", "user", "id", "year", "total", "late_hours"];
+                $this->add_fields("last", "first", "email", "user", "id", "year", "total", "late_hours");
                 foreach ($this->pset->tabular_grades() as $ge) {
-                    $this->fields[] = $ge->key;
+                    $this->add_fields($ge->key);
                 }
             } else if ($this->report === "nameemail") {
                 $this->filename = "nameemail";
-                $this->fields = ["email", "last", "first"];
+                $this->add_fields("email", "last", "first");
+            }
+        }
+    }
+
+    private function add_fields(...$fields) {
+        foreach ($fields as $f) {
+            if (in_array($f, $this->fields ?? [])) {
+                continue;
+            }
+            $this->fields[] = $f;
+            if ($f === "user" && $this->anonymous) {
+                $this->add_fields("anon_user");
             }
         }
     }
@@ -80,11 +95,9 @@ class Report_Page {
             } else if ($f === "huid" || $f === "id") {
                 $x[$f] = $info->user->huid;
             } else if ($f === "user") {
-                if ($info->user->is_anonymous) {
-                    $x[$f] = $info->user->anon_username;
-                } else {
-                    $x[$f] = $info->user->email;
-                }
+                $x[$f] = $info->user->github_username ? : $info->user->huid;
+            } else if ($f === "anon_user") {
+                $x[$f] = $info->user->anon_username;
             } else if ($f === "year") {
                 $x[$f] = $info->user->studentYear;
             } else if ($f === "repo") {
@@ -120,12 +133,6 @@ class Report_Page {
             exit;
         }
 
-        if (isset($this->qreq->anonymous)) {
-            $anonymous = (bool) $this->qreq->anonymous;
-        } else {
-            $anonymous = $this->pset->anonymous;
-        }
-
         if (trim((string) $this->qreq->users) === "") {
             $sset = new StudentSet($this->viewer, StudentSet::ALL);
         } else {
@@ -134,9 +141,7 @@ class Report_Page {
                 if ($user === "") {
                     continue;
                 } else if (ctype_digit($user) && strlen($user) < 8) {
-                    if (($u = $this->conf->user_by_id(intval($user)))) {
-                        $u->set_anonymous($anonymous);
-                    }
+                    $u = $this->conf->user_by_id(intval($user));
                 } else {
                     $u = $this->conf->user_by_whatever($user);
                 }
@@ -146,14 +151,14 @@ class Report_Page {
             }
             $sset = StudentSet::make_for($us, $this->viewer);
         }
-        $sset->set_pset($this->pset);
+        $sset->set_pset($this->pset, $this->anonymous);
         $csv = new CsvGenerator;
         $csv->select($this->fields);
 
         $fobj = [];
         $gfc = new GradeFormulaCompiler($this->conf);
         foreach ($this->fields as $ft) {
-            if (in_array($ft, ["first", "last", "email", "user", "year", "huid", "id", "repo", "hash", "commitat", "isgrade", "subject"])) {
+            if (in_array($ft, ["first", "last", "email", "user", "anon_user", "year", "huid", "id", "repo", "hash", "commitat", "isgrade", "subject"])) {
                 $fobj[] = $ft;
             } else if (($ge = $this->pset->gradelike_by_key($ft))) {
                 $fobj[] = $ge;
