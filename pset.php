@@ -940,6 +940,7 @@ class PsetRequest {
             $lnorder = $this->info->visible_line_notes();
             if ($this->info->commit()) {
                 $this->info->hidelines = HideLines::parse($this->qreq->hidelines, $this->qreq->showlines);
+                $this->info->hide_comments = friendly_boolean($this->qreq->hidecomments) ?? false;
                 $dctx = $this->info->diff_context($this->info->diff_base_commit(), $this->info->commit(), $lnorder);
                 $dctx->wdiff = !!$this->info->commit_jnote("wdiff");
                 $diff = $this->info->base_diff($dctx);

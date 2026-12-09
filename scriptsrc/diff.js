@@ -77,9 +77,11 @@ export class Filediff {
                 },
                 success: data => {
                     if (data.ok && data.content_html) {
-                        const p = this.element.parentElement;
+                        const p = this.element.parentElement,
+                            hide_comments = hasClass(this.element, "pa-hide-comments");
                         this.element && this.element.remove();
                         this.element = $(data.content_html)[0];
+                        toggleClass(this.element, "pa-hide-comments", hide_comments);
                         showlines && this.element.setAttribute("data-pa-showlines", showlines);
                         p.appendChild(this.element);
                         this.decorate();

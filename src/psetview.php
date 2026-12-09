@@ -112,6 +112,8 @@ class PsetView {
     private $_diff_lnorder;
     /** @var ?HideLines */
     public $hidelines;
+    /** @var bool */
+    public $hide_comments = false;
 
     private function __construct(Pset $pset, Contact $user, Contact $viewer) {
         $this->conf = $pset->conf;
@@ -2671,7 +2673,7 @@ class PsetView {
     }
 
     /** @return list<string> */
-    private function _diff_buttons(DiffInfo $dinfo, $hide_left, $hide_source) {
+    private function _diff_buttons(DiffInfo $dinfo, $hide_left, $hide_source, $hide_comments) {
         if ($dinfo->file_deleted()) {
             return [];
         }
@@ -2696,6 +2698,7 @@ class PsetView {
         } else if ($dinfo->language) {
             $icons[] = "hide-comments";
             $bts[] = '<button type="button" class="btn ui pa-diff-toggle-hide-comments'
+                . ($hide_comments ? " btn-primary" : "")
                 . ' need-tooltip" aria-label="Hide comments">' . Icons::hide_comments() . '</button>';
         }
         if (!$dinfo->fileless()) {
@@ -2731,6 +2734,9 @@ class PsetView {
             && $dinfo->has_insertion();
         $linenotes = $lnorder->file($file);
         $hide_source = self::inline_svg($dinfo) && empty($linenotes);
+        $hide_comments = $this->hide_comments
+            && $dinfo->language
+            && !$dinfo->markdown_allowed();
 
         $tabid = "F" . html_id_encode($file);
         if ($this->conf->multiuser_page) {
@@ -2823,7 +2829,7 @@ class PsetView {
                     : "<a class=\"q pa-extlink\" href=\"{$rawurl}\" target=\"_blank\">";
             }
             echo htmlspecialchars($dinfo->title ? : $file), "</a>";
-            $bts = $this->_diff_buttons($dinfo, $hide_left, $hide_source);
+            $bts = $this->_diff_buttons($dinfo, $hide_left, $hide_source, $hide_comments);
             if (!empty($bts)) {
                 echo '<div class="hdr-actions btnbox no-print">', join("", $bts), '</div>';
             }
@@ -2836,6 +2842,9 @@ class PsetView {
         }
         if ($hide_source) {
             echo " pa-hide-source";
+        }
+        if ($hide_comments) {
+            echo " pa-hide-comments";
         }
         if ($dinfo->tabwidth !== 4) {
             echo " pa-tabwidth-", $dinfo->tabwidth;
