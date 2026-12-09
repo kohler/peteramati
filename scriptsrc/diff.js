@@ -761,8 +761,10 @@ document.addEventListener("toggle", function (evt) {
 }, true);
 
 
+const goto_hash_re = /^[^#]*#(L[ab]\d+|)((?:U[-A-Za-z0-9_.@]+\/|)F[-A-Za-z0-9_.@/]+)$/;
+
 function goto_hash(hash) {
-    const m = hash.match(/^[^#]*#(L[ab]\d+|)((?:U[-A-Za-z0-9_.@]+\/|)F[-A-Za-z0-9_.@/]+)$/),
+    const m = hash.match(goto_hash_re),
         lineid = m && m[1] ? m[1].substring(1) : null,
         fd = m ? Filediff.by_hash("#" + m[2]) : null;
     if (!fd) {
@@ -781,6 +783,10 @@ function goto_hash(hash) {
         fd.toggle(true);
         const e = ln.visible_predecessor().element;
         hasClass(e, "pa-gd") && fd.toggle_show_left(true);
+        for (const hl of document.querySelectorAll(".pa-line-highlight")) {
+            removeClass(hl, "pa-line-highlight");
+        }
+        void e.offsetWidth; // restart highlight animation
         addClass(e, "pa-line-highlight");
         window.scrollTo(0, Math.max($(e).geometry().top - Math.max(window.innerHeight * 0.1, 24), 0));
     }).catch(() => {
