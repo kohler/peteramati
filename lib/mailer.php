@@ -82,7 +82,7 @@ class Mailer {
      * @param string $out
      * @return string */
     function expand_user($contact, $out) {
-        $r = Text::analyze_name($contact);
+        $r = NameInfo::analyze_name($contact);
         if (is_object($contact)
             && ($contact->preferredEmail ?? "") != "") {
             $r->email = $contact->preferredEmail;

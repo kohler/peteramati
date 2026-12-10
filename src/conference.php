@@ -1147,7 +1147,7 @@ class Conf {
                 if ($row->roles & Contact::ROLE_PC)
                     $pc[$row->contactId] = $row;
                 if ($row->firstName || $row->lastName) {
-                    $name_text = Text::name_text($row);
+                    $name_text = NameInfo::name_text($row);
                     $lname_text = strtolower($name_text);
                     if (isset($by_name_text[$lname_text]))
                         $row->nameAmbiguous = $by_name_text[$lname_text]->nameAmbiguous = true;
@@ -2328,7 +2328,7 @@ class Conf {
         }
         $hpcj = $list = [];
         foreach ($this->pc_members_and_admins() as $pcm) {
-            $r = Text::analyze_name($pcm);
+            $r = NameInfo::analyze_name($pcm);
             $n = $r->name ? : $r->email;
             if ($r->nameAmbiguous && $r->name && $r->email) {
                 $n = "{$n} <{$r->email}>";

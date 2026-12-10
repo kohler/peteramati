@@ -543,7 +543,7 @@ class Home_TA_Page {
             if (($pc->nickname || $pc->firstName) && !$pc->nicknameAmbiguous) {
                 $pctable[$pc->contactId] = $pc->nickname ? : $pc->firstName;
             } else {
-                $pctable[$pc->contactId] = Text::name_text($pc);
+                $pctable[$pc->contactId] = NameInfo::name_text($pc);
             }
         }
         $this->conf->stash_hotcrp_pc($this->viewer);

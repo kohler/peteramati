@@ -51,7 +51,7 @@ $xsep = " <span class='barsep'>&nbsp;|&nbsp;</span> ";
 
 
 echo "<div id='homeinfo'>";
-echo "<h2 class='homeemail'>", Text::user_html($User), "</h2>";
+echo "<h2 class='homeemail'>", NameInfo::user_html($User), "</h2>";
 if ($User->username || $User->huid) {
     echo '<h3>', $Conf->hotlink(Ht::escape_text($User->username ? : $User->huid), "index", ["u" => $Me->user_linkpart($User)]);
     if ($Me->privChair) {

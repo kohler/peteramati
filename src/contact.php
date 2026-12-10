@@ -174,7 +174,7 @@ class Contact {
         if (isset($user->firstName) && isset($user->lastName)) {
             $name = $user;
         } else {
-            $name = Text::analyze_name($user);
+            $name = NameInfo::analyze_name($user);
         }
         $this->firstName = $name->firstName ?? "";
         $this->lastName = $name->lastName ?? "";
@@ -184,7 +184,7 @@ class Contact {
         } else if (isset($name->unaccentedName)) {
             $this->unaccentedName = $name->unaccentedName;
         } else {
-            $this->unaccentedName = Text::unaccented_name($name);
+            $this->unaccentedName = NameInfo::unaccented_name($name);
         }
         foreach (["email", "preferredEmail", "affiliation"] as $k) {
             if (isset($user->$k))
@@ -260,7 +260,7 @@ class Contact {
         $this->contactId = $this->cid = (int) $this->contactId;
         $this->contactDbId = (int) $this->contactDbId;
         if ($this->unaccentedName === "") {
-            $this->unaccentedName = Text::unaccented_name($this->firstName, $this->lastName);
+            $this->unaccentedName = NameInfo::unaccented_name($this->firstName, $this->lastName);
         }
         $this->password = (string) $this->password;
         if (isset($this->disabled)) {
@@ -1210,7 +1210,7 @@ class Contact {
         if ($acct->save_json($cj, null, $send)) {
             if ($Me && $Me->privChair) {
                 $type = $acct->disabled ? "disabled " : "";
-                $conf->success_msg("Created {$type}account for " . $conf->hotlink(Text::user_html_nolink($acct), "profile", ["u" => $acct->email]) . ".");
+                $conf->success_msg("Created {$type}account for " . $conf->hotlink(NameInfo::user_html_nolink($acct), "profile", ["u" => $acct->email]) . ".");
             }
             return $acct;
         } else {
@@ -1222,7 +1222,7 @@ class Contact {
     function mark_create($send_email, $message_chair) {
         global $Me;
         if ($Me && $Me->privChair && $message_chair) {
-            $this->conf->success_msg("Created account for " . $this->conf->hotlink(Text::user_html_nolink($this), "profile", ["u" => $this->email]) . ".");
+            $this->conf->success_msg("Created account for " . $this->conf->hotlink(NameInfo::user_html_nolink($this), "profile", ["u" => $this->email]) . ".");
         }
         if ($send_email) {
             $this->sendAccountInfo("create", false);

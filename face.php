@@ -59,7 +59,7 @@ class Face_Page {
         if ($this->viewer->privChair) {
             echo "&nbsp;", become_user_link($user);
         }
-        echo '</h2>', Text::name_html($user),
+        echo '</h2>', NameInfo::name_html($user),
             ($user->extension ? " (X)" : ""),
             ($user->email ? " &lt;" . htmlspecialchars($user->email) . "&gt;" : "");
         echo '</div>';

@@ -297,7 +297,7 @@ if (!$Me->is_empty() && $User) {
     }
     echo '</h2>';
     if (!$User->is_anonymous && $User !== $Me) {
-        echo '<h3>', Text::user_html($User), '</h3>';
+        echo '<h3>', NameInfo::user_html($User), '</h3>';
     }
 
     if (!$User->is_anonymous) {

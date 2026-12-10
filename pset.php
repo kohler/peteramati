@@ -417,7 +417,7 @@ class PsetRequest {
                 $sel[] = null;
             }
             foreach ($this->conf->pc_members_and_admins() as $pcm) {
-                $sel[$pcm->email] = Text::name_html($pcm);
+                $sel[$pcm->email] = NameInfo::name_html($pcm);
             }
 
             // if no current grader, highlight previous grader
@@ -434,7 +434,7 @@ class PsetRequest {
             $value_post = "<span class=\"ajaxsave61\"></span></div></form>";
         } else {
             if (isset($pcm[$gradercid])) {
-                $value = Text::name_html($pcm[$gradercid]);
+                $value = NameInfo::name_html($pcm[$gradercid]);
             } else {
                 $value = "???";
             }

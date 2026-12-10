@@ -120,7 +120,7 @@ class DiffMany_Page {
         echo '</h2>';
 
         if ($user !== $this->viewer && !$user->is_anonymous) {
-            echo '<h3>', Text::user_html($user), '</h3>';
+            echo '<h3>', NameInfo::user_html($user), '</h3>';
         }
         echo '<hr class="c">';
         $linkdetails = '<details class="dropmenu-details" role="menu">'

@@ -151,7 +151,7 @@ class ContactView {
             echo $user->conf->hotlink(Ht::escape_text($user->anon_username), "index", ["u" => $u]), '</h2></div>';
         } else {
             $has_name = $user->firstName !== "" || $user->lastName !== "";
-            echo $user->conf->hotlink($has_name ? Text::name_html($user) : Ht::escape_text($u), "index", ["u" => $u]), '</h2>';
+            echo $user->conf->hotlink($has_name ? NameInfo::name_html($user) : Ht::escape_text($u), "index", ["u" => $u]), '</h2>';
             if ($has_name) {
                 echo '<div class="pa-ub-un">~', Ht::escape_text($u), '</div>';
             }
@@ -539,7 +539,7 @@ class ContactView {
         if ($info->user->is_anonymous) {
             return [true, "ERROR: The user hasn’t confirmed that they can view this repository."];
         } else {
-            $uname = Text::analyze_name($info->user);
+            $uname = NameInfo::analyze_name($info->user);
             if ($uname->name && $uname->email) {
                 $uname = "{$uname->name} <{$uname->email}>";
             } else if ($uname->email) {

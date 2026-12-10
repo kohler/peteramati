@@ -466,7 +466,7 @@ class Leaderboard {
             "name" => $u->leaderboard_name,
             "user" => $u->username ? : $u->email,
             "anon_user" => $u->anon_username,
-            "display_name" => Text::name_text($u),
+            "display_name" => NameInfo::name_text($u),
             "lb" => $lb
         ];
     }

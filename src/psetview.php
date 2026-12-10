@@ -3079,7 +3079,7 @@ class PsetView {
             foreach ($note->users as $au) {
                 if (($p = $pcmembers[$au] ?? null)) {
                     if ($p->nicknameAmbiguous) {
-                        $autext[] = Text::name_html($p);
+                        $autext[] = NameInfo::name_html($p);
                     } else {
                         $autext[] = htmlspecialchars($p->nickname ? : $p->firstName);
                     }

@@ -242,7 +242,7 @@ class LoginHelper {
                 $msg .= " The email address you provided seems invalid.";
             else
                 $msg .= " The system cannot send email at this time.";
-            $msg .= " Although an account was created for you, you need help to retrieve your password. Contact " . Text::user_html($conf->site_contact()) . ".";
+            $msg .= " Although an account was created for you, you need help to retrieve your password. Contact " . NameInfo::user_html($conf->site_contact()) . ".";
         }
         if (isset($qreq->password) && trim($qreq->password) !== "") {
             $msg .= " The password you supplied on the login screen was ignored.";

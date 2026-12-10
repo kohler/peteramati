@@ -93,7 +93,7 @@ class CS61Mailer extends Mailer {
             $info = $this->get_pset_info();
             if (!$info || !$info->partner)
                 return $isbool ? false : "N/A";
-            return Text::name_text($info->partner);
+            return NameInfo::name_text($info->partner);
         }
 
         if (preg_match(',\A%(?:COMMIT(?:|HASH|ABBREV|TITLE|DATE)|LATEHOURS)%\z,', $what)) {
