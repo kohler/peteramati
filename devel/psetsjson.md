@@ -802,6 +802,11 @@ through to a student’s page.
 
 ### Leaderboard entries
 
+* `title`: string
+
+    Title for the leaderboard in reports and downloads. Defaults to
+    “Leaderboard KEY”.
+
 * `runner`: string
 
     The runner whose output is ranked. Defaults to the leaderboard’s key.

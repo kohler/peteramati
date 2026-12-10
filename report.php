@@ -29,6 +29,10 @@ class Report_Page {
     public $fields;
     /** @var bool */
     public $want_history = false;
+    /** @var ?LeaderboardConfig */
+    private $lbc;
+    /** @var ?Leaderboard */
+    private $lb;
 
     function __construct(Pset $pset, Qrequest $qreq, Contact $viewer) {
         $this->conf = $viewer->conf;
@@ -61,6 +65,16 @@ class Report_Page {
             } else if ($this->report === "nameemail") {
                 $this->filename = "nameemail";
                 $this->add_fields("email", "last", "first");
+            } else if (str_starts_with($this->report, "leaderboard:")
+                       && ($lbc = $pset->leaderboards[substr($this->report, 12)] ?? null)
+                       && !$lbc->disabled) {
+                $this->lbc = $lbc;
+                $this->lb = new Leaderboard($pset, $viewer);
+                $this->filename = "leaderboard-" . preg_replace('/[^-\w.]+/', "_", $lbc->name);
+                $this->add_fields("last", "first", "email", "user", "leaderboard_name", "position");
+                foreach ($this->lb->leaderboard_metrics($lbc) as $m) {
+                    $this->add_fields($m->key, "{$m->key}_rank");
+                }
             }
         }
     }
@@ -84,8 +98,13 @@ class Report_Page {
                 if (($v = $info->grade_value($f)) !== null) {
                     $x[$f->key] = $f->unparse_value($v);
                 }
+            } else if (is_array($f) && $f[0] === "formula") {
+                $x[$f[1]] = $f[2]->evaluate($info->user, $info);
             } else if (is_array($f)) {
-                $x[$f[0]] = $f[1]->evaluate($info->user, $info);
+                // leaderboard: ["lb", field, metric, want_rank]
+                if (($re = $this->lb->ranked_entries($f[2]->key)[$info->user->contactId] ?? null)) {
+                    $x[$f[1]] = $f[3] ? $re[0] : $f[2]->unparse_value($re[1]->value);
+                }
             } else if ($f === "first") {
                 $x[$f] = $info->user->firstName;
             } else if ($f === "last") {
@@ -159,13 +178,26 @@ class Report_Page {
 
         $fobj = [];
         $gfc = new GradeFormulaCompiler($this->conf);
+        $lbfields = [];
+        if ($this->lbc) {
+            $ms = $this->lb->leaderboard_metrics($this->lbc);
+            if (!empty($ms)) {
+                $lbfields["position"] = ["lb", "position", $ms[0], true];
+            }
+            foreach ($ms as $m) {
+                $lbfields[$m->key] = ["lb", $m->key, $m, false];
+                $lbfields["{$m->key}_rank"] = ["lb", "{$m->key}_rank", $m, true];
+            }
+        }
         foreach ($this->fields as $ft) {
             if (in_array($ft, ["first", "last", "email", "user", "anon_user", "leaderboard_name", "year", "huid", "id", "repo", "hash", "commitat", "isgrade", "subject"])) {
                 $fobj[] = $ft;
+            } else if (isset($lbfields[$ft])) {
+                $fobj[] = $lbfields[$ft];
             } else if (($ge = $this->pset->gradelike_by_key($ft))) {
                 $fobj[] = $ge;
             } else if (($fm = $gfc->parse($ft, $this->pset->placeholder_entry()))) {
-                $fobj[] = [$ft, $fm];
+                $fobj[] = ["formula", $ft, $fm];
             }
         }
 

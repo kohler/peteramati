@@ -33,8 +33,8 @@ class CodeExport_Batch {
     /** @var bool */
     private $leaderboard = true;
 
-    /** @var array<int,string> */
-    private $user_names = [];
+    /** @var PatchExport */
+    private $px;
     /** @var list<array<string,mixed>> */
     private $index = [];
 
@@ -43,6 +43,7 @@ class CodeExport_Batch {
         $this->conf = $pset->conf;
         $this->pset = $pset;
         $this->outdir = rtrim($outdir, "/");
+        $this->px = new PatchExport($pset);
         $this->parse_spec($spec);
     }
 
@@ -107,20 +108,6 @@ class CodeExport_Batch {
         return false;
     }
 
-    /** @param int $cid
-     * @return ?string */
-    private function user_name($cid) {
-        if ($cid <= 0) {
-            return null;
-        }
-        if (!isset($this->user_names[$cid])) {
-            $u = $this->conf->user_by_id($cid);
-            $name = $u ? trim("{$u->firstName} {$u->lastName}") : "";
-            $this->user_names[$cid] = $name !== "" ? $name : ($u ? $u->email : "[user{$cid}]");
-        }
-        return $this->user_names[$cid];
-    }
-
     /** @param string $file
      * @return ?DiffConfig */
     private function file_config($file) {
@@ -143,13 +130,6 @@ class CodeExport_Batch {
         return true;
     }
 
-    /** @param string $file
-     * @return string */
-    private function relative_file($file) {
-        $ds = $this->pset->directory_slash;
-        return $ds !== "" && str_starts_with($file, $ds) ? substr($file, strlen($ds)) : $file;
-    }
-
     /** @param string $path
      * @param string $content */
     private function write_file($path, $content) {
@@ -160,86 +140,6 @@ class CodeExport_Batch {
         if (file_put_contents($path, $content) === false) {
             throw new CommandLineException("{$path}: Cannot write file");
         }
-    }
-
-    /** @return array<string,mixed> */
-    private function note_json(LineNote $note) {
-        $authors = [];
-        foreach ($note->users as $cid) {
-            $authors[] = $this->user_name($cid);
-        }
-        return [
-            "file" => $this->relative_file($note->file),
-            "lineid" => $note->lineid,
-            "side" => $note->lineid[0] === "a" ? "handout" : "student",
-            "line" => (int) substr($note->lineid, 1),
-            "iscomment" => (bool) $note->iscomment,
-            "authors" => $authors,
-            "text" => Ftext::parse($note->ftext)[1]
-        ];
-    }
-
-    /** @param array<string,mixed> $nj
-     * @return string */
-    private function render_note($nj) {
-        $hdr = "!!! NOTE {$nj["lineid"]}";
-        if (!empty($nj["authors"])) {
-            $hdr .= " [" . join(", ", $nj["authors"]) . "]";
-        }
-        $out = [];
-        foreach (explode("\n", rtrim($nj["text"])) as $i => $line) {
-            $out[] = ($i === 0 ? "{$hdr}: " : "!!!   ") . $line;
-        }
-        return join("\n", $out) . "\n";
-    }
-
-    /** @param array<string,LineNote> $notes
-     * @param array<string,true> &$placed
-     * @return string */
-    private function render_diff(DiffInfo $di, $notes, &$placed) {
-        $f = $this->relative_file($di->filename);
-        $hunks = [];
-        $hi = -1;
-        foreach ($di as $e) {
-            $isline = $e[0] === " " || $e[0] === "-" || $e[0] === "+";
-            if ($e[0] === "@" || ($hi < 0 && $isline)) {
-                $hunks[] = [];
-                ++$hi;
-            }
-            if ($isline) {
-                $hunks[$hi][] = $e;
-            }
-        }
-
-        $out = "diff {$f}\n--- a/{$f}\n+++ b/{$f}\n";
-        foreach ($hunks as $h) {
-            if (empty($h)) {
-                continue;
-            }
-            $na = $nb = 0;
-            foreach ($h as $e) {
-                $na += $e[0] !== "+" ? 1 : 0;
-                $nb += $e[0] !== "-" ? 1 : 0;
-            }
-            $out .= "@@ -{$h[0][1]},{$na} +{$h[0][2]},{$nb} @@\n";
-            foreach ($h as $e) {
-                $out .= $e[0] . $e[3] . "\n";
-                $lineids = [];
-                if ($e[0] !== "+") {
-                    $lineids[] = "a{$e[1]}";
-                }
-                if ($e[0] !== "-") {
-                    $lineids[] = "b{$e[2]}";
-                }
-                foreach ($lineids as $lid) {
-                    if (($note = $notes[$lid] ?? null) && !isset($placed[$lid])) {
-                        $out .= $this->render_note($this->note_json($note));
-                        $placed[$lid] = true;
-                    }
-                }
-            }
-        }
-        return $out;
     }
 
     private function export_one(PsetView $info) {
@@ -279,44 +179,10 @@ class CodeExport_Batch {
             }
             $diff = $info->diff($dctx);
         }
-        $patch = "";
-        $placed = [];
-        $diff_files = $unloaded_files = [];
-        foreach ($diff as $fn => $di) {
-            if ($di->fileless()) {
-                continue;
-            } else if (!$di->loaded()) {
-                $unloaded_files[] = $this->relative_file($fn);
-                continue;
-            }
-            $fplaced = [];
-            $patch .= $this->render_diff($di, $lnorder->file($fn), $fplaced);
-            foreach ($fplaced as $lid => $x) {
-                $placed["{$fn}\0{$lid}"] = true;
-            }
-            $diff_files[] = $this->relative_file($fn);
-        }
-
-        // line notes
-        $notes = $unplaced = [];
-        foreach ($lnorder->fileorder() as $fn => $x) {
-            foreach ($lnorder->file($fn) as $lid => $note) {
-                if ($note->is_empty()) {
-                    continue;
-                }
-                $nj = $this->note_json($note);
-                $notes[] = $nj;
-                if (!isset($placed["{$fn}\0{$lid}"])) {
-                    $unplaced[] = $nj;
-                }
-            }
-        }
-        if (!empty($unplaced)) {
-            $patch .= "\n!!! NOTES NOT SHOWN ABOVE\n";
-            foreach ($unplaced as $nj) {
-                $patch .= "!!! {$nj["file"]}:\n" . $this->render_note($nj);
-            }
-        }
+        $patch = $this->px->render($diff, $lnorder);
+        $diff_files = $this->px->diff_files;
+        $unloaded_files = $this->px->collapsed_files;
+        $notes = $this->px->notes;
         $this->write_file("{$udir}/diff.patch", $patch);
 
         // full files
@@ -330,7 +196,7 @@ class CodeExport_Batch {
             if (strpos($content, "\0") !== false) {
                 continue;
             }
-            $rf = $this->relative_file($f);
+            $rf = $this->px->relative_file($f);
             $this->write_file("{$udir}/files/{$rf}", $content);
             $full_files[] = $rf;
         }
@@ -349,7 +215,7 @@ class CodeExport_Batch {
             }
         }
 
-        $grader = $this->user_name($info->gradercid());
+        $grader = $this->px->user_name($info->gradercid());
         $j = [
             "user" => $u,
             "pset" => $this->pset->key,

@@ -405,6 +405,14 @@ class Home_TA_Page {
                 $jd["reports"][] = ["key" => $r->key, "title" => $r->title];
             }
         }
+        foreach ($pset->leaderboards as $lbc) {
+            foreach ($lbc->metrics as $m) {
+                if ($this->viewer->can_view_leaderboard_metric($pset, $m)) {
+                    $jd["reports"][] = ["key" => "leaderboard:{$lbc->name}", "title" => $lbc->text_title()];
+                    break;
+                }
+            }
+        }
         return $jd;
     }
 

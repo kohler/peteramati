@@ -2071,6 +2071,9 @@ class LeaderboardConfig {
     /** @var string
      * @readonly */
     public $name;
+    /** @var ?string
+     * @readonly */
+    public $title;
     /** @var RunnerConfig
      * @readonly */
     public $runner;
@@ -2099,6 +2102,7 @@ class LeaderboardConfig {
         }
         $this->pset = $pset;
         $this->name = (string) $name;
+        $this->title = Pset::cstr($loc, $lb, "title");
         $rname = Pset::cstr($loc, $lb, "runner") ?? $this->name;
         if (!($runner = $pset->all_runners[$rname] ?? null)) {
             throw new PsetConfigException("leaderboard runner `{$rname}` not found", $loc, "runner");
@@ -2121,6 +2125,16 @@ class LeaderboardConfig {
             }
             $this->metrics[$m->key] = $m;
         }
+    }
+
+    /** @return string */
+    function text_title() {
+        if ($this->title !== null) {
+            return $this->title;
+        } else if (ctype_digit($this->name) && count($this->pset->leaderboards) === 1) {
+            return "Leaderboard";
+        }
+        return "Leaderboard {$this->name}";
     }
 }
 

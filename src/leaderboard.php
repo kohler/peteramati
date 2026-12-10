@@ -38,6 +38,8 @@ class Leaderboard {
      * `user`, `anon_user`, and `display_name`.
      * @var array<int,object> */
     private $_users = [];
+    /** @var array<int|string,array<int,array{int,LeaderboardEntry}>> */
+    private $_ranked = [];
     /** @var ?string */
     private $_changeat;
     /** @var bool */
@@ -549,6 +551,44 @@ class Leaderboard {
     function users() {
         $this->load();
         return $this->_users;
+    }
+
+    /** The visible metrics of `$lbc`, in display order. The first is the
+     * leaderboard's primary metric, which determines overall position.
+     * @return list<LeaderboardMetric> */
+    function leaderboard_metrics(LeaderboardConfig $lbc) {
+        $ms = [];
+        foreach ($this->metrics() as $m) {
+            if ($m->leaderboard === $lbc) {
+                $ms[] = $m;
+            }
+        }
+        return $ms;
+    }
+
+    /** `$metric_key`'s entries ranked as on the leaderboard page: best value
+     * first, ties sharing a rank. Returns `[rank, entry]` pairs by contact ID.
+     * @param int|string $metric_key
+     * @return array<int,array{int,LeaderboardEntry}> */
+    function ranked_entries($metric_key) {
+        if (!isset($this->_ranked[$metric_key])) {
+            $m = $this->pset->leaderboard[$metric_key] ?? null;
+            $sign = $m && $m->best_is_min ? 1 : -1;
+            $es = $this->entries($metric_key);
+            usort($es, function ($a, $b) use ($sign) {
+                return $sign * ($a->value <=> $b->value);
+            });
+            $r = [];
+            $rank = 0;
+            foreach ($es as $i => $e) {
+                if ($i === 0 || $e->value !== $es[$i - 1]->value) {
+                    $rank = $i + 1;
+                }
+                $r[$e->cid] = [$rank, $e];
+            }
+            $this->_ranked[$metric_key] = $r;
+        }
+        return $this->_ranked[$metric_key];
     }
 
     /** An ETag for this viewer's JSON, computed without loading entries.

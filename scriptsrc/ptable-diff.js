@@ -36,7 +36,9 @@ function ptable_diffdialog(ptconf, sus) {
     function do_diff() {
         const v = gdform.elements.diff.value,
             opt = {pset: ptconf.key, anonymous: ptconf.anonymous ? 1 : "", users: sus_uids()};
-        if (v === "other" && gdform.elements.otherdiff.value) {
+        if (v === "allzip") {
+            opt.download = "zip";
+        } else if (v === "other" && gdform.elements.otherdiff.value) {
             opt.files = gdform.elements.otherdiff.value.trim();
         } else if (v.startsWith("file:") && v.length > 5) {
             opt.file = v.substring(5);
@@ -137,6 +139,7 @@ function ptable_diffdialog(ptconf, sus) {
         if (!dv.firstChild) {
             const es = [];
             es.push($e("label", "checki", $e("span", "checkc", $e("input", {type: "radio", name: "diff", value: "all", checked: true})), $e("strong", null, "Full diffs")));
+            es.push($e("label", "checki", $e("span", "checkc", $e("input", {type: "radio", name: "diff", value: "allzip"})), "Full diffs with grade and leaderboard summaries (.zip)"));
             let sep = " mt-2";
             for (const fd of ptconf.diff_files) {
                 es.push($e("label", "checki" + sep, $e("span", "checkc", $e("input", {type: "radio", name: "diff", value: "file:" + fd})), fd));
@@ -158,10 +161,15 @@ function ptable_diffdialog(ptconf, sus) {
                 });
             }
             dv.replaceChildren(...es);
+            dv.addEventListener("change", diff_submit_text);
         }
         $gdialog.find(".pa-gdialog-tab").addClass("hidden");
         dv.classList.remove("hidden");
-        gdform.elements.bsubmit.textContent = "Show diffs";
+        diff_submit_text();
+    }
+    function diff_submit_text() {
+        const download = gdform.elements.diff.value === "allzip";
+        gdform.elements.bsubmit.textContent = download ? "Download" : "Show diffs";
     }
     function mode_gradesheet() {
         const gs = $gdialog.find(".pa-gdialog-gradesheet")[0];
