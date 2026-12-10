@@ -1087,8 +1087,16 @@ class Conf {
             $users[] = $user;
         }
         Dbl::free($result);
-        if (empty($users) && $user_type === 2 && ($types & self::USERNAME_EMAIL)) {
-            return $this->user_by_whatever($whatever . "@*", self::USERNAME_EMAIL);
+        if (empty($users) && $user_type === 2) {
+            $u = null;
+            if ($types & self::USERNAME_EMAIL) {
+                $u = $this->user_by_whatever($whatever . "@*", self::USERNAME_EMAIL);
+            }
+            // `anonNNN` means `[anonNNN]` if nothing else matches
+            if (!$u && preg_match('/\Aanon\d+\z/', $whatever)) {
+                $u = $this->user_by_whatever("[{$whatever}]");
+            }
+            return $u;
         } else if (count($users) > 1 && $user_type === 2) {
             $users = array_filter($users, function ($u) use ($whatever) {
                 return $u->huid !== $whatever;

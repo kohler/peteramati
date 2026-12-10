@@ -195,8 +195,11 @@ class PsetRequest {
         $csv->set_header($csv->next_list());
         $errors = [];
         while (($line = $csv->next_row())) {
-            list($user, $who) = $import->find_user($line);
+            list($user, $who, $warnings) = $import->find_user($line);
             $pfx = htmlspecialchars($fname) . ":" . $csv->lineno() . ": ";
+            foreach ($warnings as $w) {
+                $errors[] = $pfx . "warning: " . htmlspecialchars($w);
+            }
             if ($who === "") {
                 continue;
             } else if (!$user) {

@@ -72,7 +72,7 @@ class ContactView {
         if ($user && $user->contactId === $viewer->contactId) {
             return $viewer;
         }
-        $user->set_anonymous(str_starts_with($u, "[anon") || $default_anonymous);
+        $user->set_anonymous($user->is_anon_username($u) || $default_anonymous);
         return $user;
     }
 

@@ -51,7 +51,7 @@ class APIRequest {
             } else if (!$user) {
                 return MessageItem::error_at("u", "<0>User not found");
             } else {
-                $user->set_anonymous(substr($this->qreq->u, 0, 5) === "[anon");
+                $user->set_anonymous($user->is_anon_username($this->qreq->u));
                 $api->user = $user;
             }
         }

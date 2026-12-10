@@ -15,7 +15,7 @@ class GradeCsvImport {
     public $autogrades;
 
     /** Columns that identify a user, in order of preference. */
-    const USER_COLUMNS = ["email", "github_username", "huid", "username", "name"];
+    const USER_COLUMNS = ["email", "github_username", "huid", "username", "user", "name"];
 
     /** @param bool $autogrades */
     function __construct(Pset $pset, $autogrades) {
@@ -39,20 +39,25 @@ class GradeCsvImport {
         return $unknown;
     }
 
-    /** Return the user identified by `$row`, and the identifying text.
-     * The text is `""` if the row identifies no one.
+    /** Return the user identified by `$row`, the identifying text, and
+     * any warnings. The text is `""` if the row identifies no one.
      * @param CsvRow|array<string,string> $row
-     * @return array{?Contact,string} */
+     * @return array{?Contact,string,list<string>} */
     function find_user($row) {
         if (($who = $row["email"] ?? "") !== "" && $who !== "-") {
-            return [$this->conf->user_by_email($who), $who];
+            return [$this->conf->user_by_email($who), $who, []];
         } else if (($who = $row["github_username"] ?? "") !== "" && $who !== "-") {
-            return [$this->conf->user_by_whatever($who, Conf::USERNAME_GITHUB), $who];
+            $w = [];
+            if (preg_match('/\A\[?anon\d+\]?\z/', $who)) {
+                $w[] = "`github_username` {$who} looks like an anonymous username";
+            }
+            return [$this->conf->user_by_whatever($who, Conf::USERNAME_GITHUB), $who, $w];
         } else if (($who = $row["huid"] ?? "") !== "" && $who !== "-") {
-            return [$this->conf->user_by_whatever($who, Conf::USERNAME_HUID), $who];
-        } else if (($who = $row["username"] ?? "") !== "" && $who !== "-") {
-            // `[anonNNN]` usernames match anonymous usernames
-            return [$this->conf->user_by_whatever($who, Conf::USERNAME_USERNAME), $who];
+            return [$this->conf->user_by_whatever($who, Conf::USERNAME_HUID), $who, []];
+        } else if ((($who = $row["username"] ?? "") !== "" && $who !== "-")
+                   || (($who = $row["user"] ?? "") !== "" && $who !== "-")) {
+            // `[anonNNN]` and `anonNNN` match anonymous usernames
+            return [$this->conf->user_by_whatever($who, Conf::USERNAME_USERNAME), $who, []];
         } else if (($who = $row["name"] ?? "") !== "") {
             list($first, $last) = Text::split_name($who);
             $user = $this->conf->user_by_query("firstName like '?s%' and lastName=?", [$first, $last]);
@@ -61,9 +66,9 @@ class GradeCsvImport {
                 && !str_starts_with($user->firstName, "{$first} ")) {
                 $user = null;
             }
-            return [$user, $who];
+            return [$user, $who, []];
         }
-        return [null, ""];
+        return [null, "", []];
     }
 
     /** Return the grade-notes update for `$row`, and any errors.

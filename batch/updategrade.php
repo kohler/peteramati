@@ -193,7 +193,10 @@ class UpdateGrade_Batch {
         $status = 0;
         while (($row = $csv->next_row())) {
             $pfx = "{$this->csv_name}:" . $csv->lineno() . ": ";
-            list($user, $who) = $import->find_user($row);
+            list($user, $who, $warnings) = $import->find_user($row);
+            foreach ($warnings as $w) {
+                fwrite(STDERR, "{$pfx}warning: {$w}\n");
+            }
             if ($who === "") {
                 continue;
             } else if (!$user) {
@@ -203,7 +206,7 @@ class UpdateGrade_Batch {
             } else if (!$this->test_user($user)) {
                 continue;
             }
-            if (str_starts_with($who, "[anon")) {
+            if ($user->is_anon_username($who)) {
                 $user->set_anonymous(true);
             }
             list($updates, $errors) = $import->row_updates($row);
@@ -299,16 +302,16 @@ class UpdateGrade_Batch {
             "dry-run,d Print result without saving",
             "g[],grade[] =KEY=VALUE Set grade KEY to VALUE",
             "csv: =FILE Read grades from CSV FILE (`-` for stdin)",
-            "max Only raise grades: skip updates that would lower a grade",
+            "max Only raise grades, never lower them",
             "present Only modify grades that are already present",
             "force,f Allow updates to unknown grade entries",
             "help,h !"
         )->helpopt("help")
          ->description("Apply a JSON update to a user’s grade notes.
-Usage: php batch/updategrade.php [-d] [--max] [--present] -p PSET [-u USER...] [-- JSON]
-       php batch/updategrade.php [-d] [--max] [--present] -p PSET [-u USER...] < JSON
-       php batch/updategrade.php [-d] [--max] [--present] -p PSET [-u USER...] -g KEY=VALUE...
-       php batch/updategrade.php [-d] [--max] [--present] -p PSET [-u USER...] --csv FILE
+Usage: php batch/updategrade.php [OPTION...] -p PSET [-u USER...] [-- JSON]
+       php batch/updategrade.php [OPTION...] -p PSET [-u USER...] < JSON
+       php batch/updategrade.php [OPTION...] -p PSET [-u USER...] -g KEY=VALUE...
+       php batch/updategrade.php [OPTION...] -p PSET [-u USER...] --csv FILE
 
 JSON is merged into the user’s grade notes; null values delete keys.
 Example: '{\"grades\":{\"q1ag\":2}}'
@@ -316,9 +319,9 @@ Example: '{\"grades\":{\"q1ag\":2}}'
 With --grade, timermark values may be `now`, a Unix timestamp, or a date.
 
 With --csv, each row names a user in an `email`, `github_username`, `huid`,
-`username` (including `[anonNNN]`), or `name` column, and sets grades from
-columns named by grade key. An empty cell clears that grade. With -u, only
-matching rows are applied.")
+`username` or `user` (including `[anonNNN]` or `anonNNN`), or `name`
+column, and sets grades from columns named by grade key. An empty cell
+clears that grade. With -u, only matching rows are applied.")
          ->interleave(true)
          ->maxarg(1)
          ->parse($argv);

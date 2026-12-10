@@ -317,6 +317,16 @@ class Contact {
         }
     }
 
+    /** Return true if `$s` is this user's anonymous username, with or
+     * without brackets.
+     * @param string $s
+     * @return bool */
+    function is_anon_username($s) {
+        $s = trim($s);
+        return ($this->anon_username ?? "") !== ""
+            && ($s === $this->anon_username || "[{$s}]" === $this->anon_username);
+    }
+
     /** @param bool $is_anonymous */
     function set_anonymous($is_anonymous) {
         if ($this->is_anonymous !== $is_anonymous) {
