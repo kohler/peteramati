@@ -175,7 +175,7 @@ class UpdateGrade_Batch {
         $sset->set_pset($this->pset);
         $status = 0;
         foreach ($sset as $info) {
-            $status = max($status, $this->run_one($info, $this->updates));
+            $status = max($status, $this->run_one($info, $this->updates, $this->hash));
         }
         return $status;
     }
@@ -185,7 +185,15 @@ class UpdateGrade_Batch {
         $import = new GradeCsvImport($this->pset, false);
         $csv = new CsvParser($this->csv_text);
         $csv->set_header($csv->next_list());
-        if (!$this->force && ($bad = $import->unknown_columns($csv->header()))) {
+        $header = $csv->header();
+        $hash_column = !$this->pset->gitless_grades && in_array("hash", $header, true);
+        if ($hash_column) {
+            if ($this->hash !== null) {
+                throw new CommandLineException("{$this->csv_name}: `--commit` cannot be combined with a `hash` column");
+            }
+            $header = array_values(array_diff($header, ["hash"]));
+        }
+        if (!$this->force && ($bad = $import->unknown_columns($header))) {
             throw new CommandLineException("{$this->csv_name}: Unknown columns " . join(", ", $bad) . " (use --force to ignore them)");
         }
 
@@ -216,7 +224,9 @@ class UpdateGrade_Batch {
                 continue;
             }
             $info = PsetView::make($this->pset, $user, $viewer);
-            $status = max($status, $this->run_one($info, $updates));
+            // empty `hash` cell means the grading commit
+            $hash = $hash_column ? trim($row["hash"] ?? "") : "";
+            $status = max($status, $this->run_one($info, $updates, $hash === "" ? null : $hash));
         }
         return $status;
     }
@@ -252,13 +262,15 @@ class UpdateGrade_Batch {
     }
 
     /** @param array $updates
+     * @param ?string $hash
      * @return int */
-    private function run_one(PsetView $info, $updates) {
+    private function run_one(PsetView $info, $updates, $hash) {
         if ($this->pset->gitless_grades) {
             $info->set_hash("none");
-        } else if (!$info->set_hash($this->hash, $this->hash !== null)
+        } else if (!$info->set_hash($hash, $hash !== null)
                    || !$info->hash()) {
-            fwrite(STDERR, "{$this->pset->key}/" . self::user_text($info->user) . ": no commit to grade\n");
+            $what = $hash === null ? "no commit to grade" : "commit {$hash} not found";
+            fwrite(STDERR, "{$this->pset->key}/" . self::user_text($info->user) . ": {$what}\n");
             return 1;
         }
 
@@ -321,7 +333,9 @@ With --grade, timermark values may be `now`, a Unix timestamp, or a date.
 With --csv, each row names a user in an `email`, `github_username`, `huid`,
 `username` or `user` (including `[anonNNN]` or `anonNNN`), or `name`
 column, and sets grades from columns named by grade key. An empty cell
-clears that grade. With -u, only matching rows are applied.")
+clears that grade. A `hash` column, if present, names the commit to grade
+for each row; otherwise grades go to the grading commit. With -u, only
+matching rows are applied.")
          ->interleave(true)
          ->maxarg(1)
          ->parse($argv);
