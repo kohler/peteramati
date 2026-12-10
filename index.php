@@ -33,8 +33,7 @@ function choose_page($nav) {
         $_GET["file"] = $page . $nav->path;
         return "cacheable.php";
     } else {
-        header("HTTP/1.0 404 Not Found");
-        exit(0);
+        Navigation::complete(404);
     }
 }
 

@@ -303,9 +303,9 @@ function json_exit($json) {
     }
     if ($Qreq && $Qreq->valid_token()) {
         if ($json->status) {
-            http_response_code($json->status);
+            Navigation::http_response_code($json->status);
         }
-        header("Access-Control-Allow-Origin: *");
+        Navigation::header("Access-Control-Allow-Origin: *");
     } else if ($json->status) {
         // Don’t set status on unvalidated requests, since that can leak
         // information (e.g. via <link prefetch onerror>).
@@ -319,9 +319,9 @@ function json_exit($json) {
             $json->content["postvalue"] = $Qreq->maybe_post_value();
         }
     }
-    header("Content-Type: application/json; charset=utf-8");
+    Navigation::header("Content-Type: application/json; charset=utf-8");
     echo json_encode_browser($json->content);
-    exit(0);
+    Navigation::complete();
 }
 
 function foldarrow($open) {

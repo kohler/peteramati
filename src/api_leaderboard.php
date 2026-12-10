@@ -21,11 +21,10 @@ class Leaderboard_API {
         }
         $etag = $lb->etag();
         // always revalidate; the ETag makes that cheap
-        header("Cache-Control: private,no-cache");
-        header("ETag: {$etag}");
+        Navigation::header("Cache-Control: private,no-cache");
+        Navigation::header("ETag: {$etag}");
         if (($_SERVER["HTTP_IF_NONE_MATCH"] ?? null) === $etag) {
-            header("HTTP/1.0 304 Not Modified");
-            exit(0);
+            Navigation::complete(304);
         }
         return $lb->json();
     }

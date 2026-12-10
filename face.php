@@ -27,17 +27,17 @@ class Face_Page {
             && ctype_digit($imageid)
             && ($result = Dbl::qe("select mimetype, `data` from ContactImage where contactId=? and contactImageId=?", $user->contactId, $imageid))
             && ($row = $result->fetch_row())) {
-            header("Content-Type: $row[0]");
-            header("Cache-Control: public, max-age=31557600");
-            header("Expires: " . gmdate("D, d M Y H:i:s", Conf::$now + 31557600) . " GMT");
+            Navigation::header("Content-Type: $row[0]");
+            Navigation::header("Cache-Control: public, max-age=31557600");
+            Navigation::header("Expires: " . Navigation::http_date(Conf::$now + 31557600));
             if (zlib_get_coding_type() === false) {
-                header("Content-Length: " . strlen($row[1]));
+                Navigation::header("Content-Length: " . strlen($row[1]));
             }
             echo $row[1];
         } else {
-            header("Content-Type: image/gif");
+            Navigation::header("Content-Type: image/gif");
             if (zlib_get_coding_type() === false) {
-                header("Content-Length: 43");
+                Navigation::header("Content-Length: 43");
             }
             echo "GIF89a\001\0\001\0\x80\0\0\0\0\0\0\0\0\x21\xf9\x04\x01\0\0\0\0\x2c\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0\x3b";
         }

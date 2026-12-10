@@ -627,11 +627,13 @@ For example, try these commands: <pre>git commit --allow-empty --author=\"" . ht
         echo '</div>';
     }
 
+    /** @param int $status
+     * @param string $title */
     static function error_exit($status, $title) {
-        header("HTTP/1.0 $status");
+        Navigation::http_response_code($status);
         Conf::$main->header($title, "home");
         echo "<hr class=\"c\">\n";
         Conf::$main->footer();
-        exit(0);
+        Navigation::complete();
     }
 }

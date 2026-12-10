@@ -5,7 +5,7 @@
 
 // access only allowed through index.php
 if (!$Conf) {
-    exit(0);
+    Navigation::complete();
 }
 
 function admin_home_messages($conf) {

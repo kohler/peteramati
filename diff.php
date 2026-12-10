@@ -167,7 +167,7 @@ class Diff_Page {
     }
 
     private function error_exit($code, $msg) {
-        http_response_code($code);
+        Navigation::http_response_code($code);
         if ($this->pset) {
             $t = htmlspecialchars($this->pset->title) . " diff";
         } else if ($this->qreq->pset) {
@@ -178,7 +178,7 @@ class Diff_Page {
         $this->conf->header("<span class=\"pset-title\">{$t}</span>", "home");
         $this->conf->error_msg($msg);
         $this->conf->footer();
-        exit(0);
+        Navigation::complete();
     }
 
     private function _transfer_commit() {

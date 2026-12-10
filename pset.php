@@ -55,7 +55,7 @@ class PsetRequest {
                 unset($qreq->newcommit, $qreq->commit);
             } else {
                 $this->conf->error_msg("No repository has been configured for this pset.");
-                ContactView::error_exit("404 Not Found", htmlspecialchars($this->pset->title));
+                ContactView::error_exit(404, htmlspecialchars($this->pset->title));
             }
         }
         $this->conf->set_active_list(SessionList::find($viewer, $qreq));
@@ -117,19 +117,18 @@ class PsetRequest {
             || ($this->viewer === $this->user
                 && (!$dl->visible
                     || (is_int($dl->visible) && $dl->visible > Conf::$now)))) {
-            header("HTTP/1.0 404 Not Found");
-            exit(0);
+            Navigation::complete(404);
         }
         $content = @file_get_contents($dl->file);
         if ($content === false) {
             if (!file_exists($dl->file)) {
-                header("HTTP/1.0 404 Not Found");
+                Navigation::http_response_code(404);
             } else if (!is_readable($dl->file)) {
-                header("HTTP/1.0 403 Forbidden");
+                Navigation::http_response_code(403);
             } else {
-                header("HTTP/1.0 500 Internal Server Error");
+                Navigation::http_response_code(500);
             }
-            exit(0);
+            Navigation::complete();
         }
         if ($dl->timed) {
             $dls = $this->info->user_jnote("downloaded_at") ?? null;
@@ -138,13 +137,13 @@ class PsetRequest {
             $this->info->update_user_notes(["downloaded_at" => [$dl->key => $old_dls]]);
         }
         session_write_close();
-        header("Content-Type: " . Mimetype::type_with_charset(Mimetype::content_type($content)));
-        header("Content-Disposition: attachment; filename=" . mime_quote_string($dl->filename));
-        header("X-Content-Type-Options: nosniff");
+        Navigation::header("Content-Type: " . Mimetype::type_with_charset(Mimetype::content_type($content)));
+        Navigation::header("Content-Disposition: attachment; filename=" . mime_quote_string($dl->filename));
+        Navigation::header("X-Content-Type-Options: nosniff");
         // Etag
-        header("Content-Length: " . strlen($content));
+        Navigation::header("Content-Length: " . strlen($content));
         echo $content;
-        exit(0);
+        Navigation::complete();
     }
 
     function handle_tabwidth() {

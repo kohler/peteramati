@@ -12,7 +12,7 @@ function error_exit($conf, $msg) {
     $conf->header("GitHub authorization", "home");
     $conf->error_msg($msg);
     $conf->footer();
-    exit(0);
+    Navigation::complete();
 }
 
 /** Credentials for the separate OAuth app, which is used only to obtain the

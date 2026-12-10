@@ -27,7 +27,7 @@ ContactView::set_path_request($Qreq, ["/@", "/@/p", "/@/p/h/f", "/@/p/f",
 $User = $Me;
 if (isset($Qreq->u)
     && !($User = ContactView::prepare_user($Qreq, $Me))) {
-    exit(0);
+    Navigation::complete();
 }
 assert($User == $Me || $Me->isPC);
 
@@ -38,7 +38,7 @@ $Info = raw_user_pset_info();
 $Repo = $Info->repo;
 $Commit = $Info->commit_hash();
 if (!$Repo || !$Commit || !$Info->can_view_repo_contents() || !$Qreq->file) {
-    exit(0);
+    Navigation::complete();
 }
 
 // file
@@ -46,14 +46,14 @@ $result = $Repo->gitrun(["git", "cat-file", "blob", "{$Commit}:{$Qreq->file}"]);
 if ($result === null || $result === "") {
     $sizeresult = $Repo->gitrun(["git", "cat-file", "-s", "{$Commit}:{$Qreq->file}"]);
     if (trim($sizeresult) !== "0") {
-        exit(0);
+        Navigation::complete();
     }
 }
 
 // when commit is named, object doesn't change
 if ($Qreq->commit) {
-    header("Cache-Control: public, max-age=315576000");
-    header("Expires: " . gmdate("D, d M Y H:i:s", time() + 315576000) . " GMT");
+    Navigation::header("Cache-Control: public, max-age=315576000");
+    Navigation::header("Expires: " . Navigation::http_date(time() + 315576000));
 }
 
 // filetype determination
@@ -71,19 +71,19 @@ if ($ext === "txt" || strcasecmp($filename, "README") === 0) {
     $mimetype = Mimetype::content_type($result);
 }
 
-header("Content-Type: " . Mimetype::type_with_charset($mimetype));
-header("X-Content-Type-Options: nosniff");
+Navigation::header("Content-Type: " . Mimetype::type_with_charset($mimetype));
+Navigation::header("X-Content-Type-Options: nosniff");
 if (!Mimetype::disposition_inline($mimetype)) {
     // Neutralize active content (HTML, SVG) if rendered as a document
-    header("Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
+    Navigation::header("Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'");
 }
 if (zlib_get_coding_type() === false) {
-    header("Content-Length: " . strlen($result));
+    Navigation::header("Content-Length: " . strlen($result));
 }
 if (friendly_boolean($Qreq->download) || !Mimetype::disposition_inline($mimetype)) {
-    header("Content-Disposition: attachment; filename=" . mime_quote_string($filename));
+    Navigation::header("Content-Disposition: attachment; filename=" . mime_quote_string($filename));
 } else {
-    header("Content-Disposition: inline");
+    Navigation::header("Content-Disposition: inline");
 }
 
 // Accept header checking
@@ -100,8 +100,7 @@ if (isset($_SERVER["HTTP_ACCEPT"])) {
         }
     }
     if (!$acceptable) {
-        header("HTTP/1.0 406 Not Acceptable");
-        exit(0);
+        Navigation::complete(406);
     }
 }
 

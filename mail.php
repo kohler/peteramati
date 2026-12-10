@@ -376,7 +376,7 @@ class MailSender {
         echo "</form>";
         echo Ht::unstash_script("\$pa.fold('mail', null);");
         $Conf->footer();
-        exit;
+        Navigation::complete();
     }
 
 }

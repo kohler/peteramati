@@ -278,7 +278,7 @@ class RunRequest {
 
         echo "<hr class=\"c\">\n";
         $this->conf->footer();
-        exit(0);
+        Navigation::complete();
     }
 
     function runmany() {
@@ -385,8 +385,8 @@ class RunRequest {
         }
         fwrite($mf, "{$boundary}--\n");
 
-        header("Content-Type: text/plain");
-        header("Content-Disposition: attachment; filename=" . mime_quote_string($this->conf->download_prefix . $pset->urlkey . "-" . $this->runner->name . ".out"));
+        Navigation::header("Content-Type: text/plain");
+        Navigation::header("Content-Disposition: attachment; filename=" . mime_quote_string($this->conf->download_prefix . $pset->urlkey . "-" . $this->runner->name . ".out"));
         rewind($mf);
         fpassthru($mf);
         fclose($mf);

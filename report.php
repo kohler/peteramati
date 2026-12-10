@@ -128,11 +128,11 @@ class Report_Page {
     function run() {
         $this->conf->set_multiuser_page();
         if (!$this->report) {
-            http_response_code(404);
+            Navigation::http_response_code(404);
             $this->conf->header($this->pset->title . " &gt; Report", "home");
             $this->conf->error("Report not found.");
             $this->conf->footer();
-            exit;
+            Navigation::complete();
         }
 
         if (trim((string) $this->qreq->users) === "") {
@@ -183,7 +183,7 @@ class Report_Page {
 
         $csv->set_filename("{$this->pset->nonnumeric_key}-{$this->filename}.csv");
         $csv->emit();
-        exit;
+        Navigation::complete();
     }
 }
 

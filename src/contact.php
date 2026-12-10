@@ -733,11 +733,11 @@ class Contact {
             $this->conf->redirect();
         }
 
-        http_response_code(401);
+        Navigation::http_response_code(401);
         $this->conf->header("Permission error");
         $this->conf->error_msg("You don’t have permission to access this page.");
         $this->conf->footer();
-        exit(0);
+        Navigation::complete();
     }
 
     function save() {

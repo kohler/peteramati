@@ -7,7 +7,7 @@ require_once("src/initweb.php");
 
 // access only allowed through index.php
 if (!$Conf) {
-    exit(0);
+    Navigation::complete();
 }
 
 global $Qreq;

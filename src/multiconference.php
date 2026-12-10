@@ -147,8 +147,8 @@ class Multiconference {
 
         if ($qreq->page() === "api" || ($_GET["ajax"] ?? null)) {
             $ctype = ($_GET["text"] ?? null) ? "text/plain" : "application/json";
-            header("HTTP/1.1 404 Not Found");
-            header("Content-Type: $ctype; charset=utf-8");
+            Navigation::http_response_code(404);
+            Navigation::header("Content-Type: $ctype; charset=utf-8");
             if ($maintenance) {
                 echo "{\"error\":\"maintenance\"}\n";
             } else {
@@ -156,7 +156,7 @@ class Multiconference {
             }
         } else {
             Contact::set_main_user(null);
-            header("HTTP/1.1 404 Not Found");
+            Navigation::http_response_code(404);
             $qreq->conf()->header("System error", "", ["action_bar" => false]);
             foreach ($errors as $i => &$e) {
                 $e = ($i ? "<div class=\"hint\">" : "<p>") . htmlspecialchars($e) . ($i ? "</div>" : "</p>");
@@ -164,7 +164,7 @@ class Multiconference {
             echo join("", $errors);
             $qreq->conf()->footer();
         }
-        exit(0);
+        Navigation::complete();
     }
 
     /** @return string */

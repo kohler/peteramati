@@ -304,7 +304,7 @@ class Downloader {
     }
 
     static private function emit_header($h) {
-        header($h);
+        Navigation::header($h);
     }
 
     private function emit_main_headers() {
@@ -327,12 +327,12 @@ class Downloader {
             return false;
         } else if ($this->if_match !== null
                    && !$this->any_etag_match($this->if_match, true)) {
-            self::emit_header("HTTP/1.1 412 Precondition Failed");
+            Navigation::http_response_code(412);
             self::emit_header("ETag: {$this->etag}");
             return true;
         } else if ($this->if_none_match !== null
                    && $this->any_etag_match($this->if_none_match, false)) {
-            self::emit_header("HTTP/1.1 304 Not Modified");
+            Navigation::http_response_code(304);
             self::emit_header("ETag: {$this->etag}");
             return true;
         } else {
@@ -347,7 +347,7 @@ class Downloader {
         $rangeheader = [];
         $clen = $this->content_length;
         if ($this->head) {
-            self::emit_header("HTTP/1.1 204 No Content");
+            Navigation::http_response_code(204);
             self::emit_header("Content-Type: {$this->mimetype}");
             self::emit_header("Content-Length: {$clen}");
             self::emit_header("Accept-Ranges: bytes");
@@ -359,7 +359,7 @@ class Downloader {
             self::emit_header("Accept-Ranges: bytes");
         } else if (count($range) === 1) {
             $outsize = $range[0][1] - $range[0][0];
-            self::emit_header("HTTP/1.1 206 Partial Content");
+            Navigation::http_response_code(206);
             self::emit_header("Content-Type: {$this->mimetype}");
             self::emit_header("Content-Range: bytes {$range[0][0]}-" . ($range[0][1] - 1) . "/{$clen}");
         } else {
@@ -370,7 +370,7 @@ class Downloader {
                 $outsize += $r[1] - $r[0];
             }
             $rangeheader[] = "--{$boundary}--\r\n";
-            self::emit_header("HTTP/1.1 206 Partial Content");
+            Navigation::http_response_code(206);
             self::emit_header("Content-Type: multipart/byteranges; boundary={$boundary}");
             $outsize += strlen(join("", $rangeheader));
         }
@@ -403,7 +403,7 @@ class Downloader {
             return;
         }
         if (!$this->check_ranges()) {
-            self::emit_header("HTTP/1.1 416 Range Not Satisfiable");
+            Navigation::http_response_code(416);
             if ($this->etag !== null) {
                 self::emit_header("ETag: {$this->etag}");
             }

@@ -250,9 +250,9 @@ class GradeStatistics_API {
             && $gradets >= Conf::$now - 7200
             && isset($_SERVER["HTTP_IF_NONE_MATCH"])
             && $_SERVER["HTTP_IF_NONE_MATCH"] === self::etag($pset, $user, $gradets)) {
-            header("HTTP/1.0 304 Not Modified");
-            header("Cache-Control: max-age=30,must-revalidate,private");
-            exit(0);
+            Navigation::http_response_code(304);
+            Navigation::header("Cache-Control: max-age=30,must-revalidate,private");
+            Navigation::complete();
         }
 
         if ($gradets
@@ -278,8 +278,8 @@ class GradeStatistics_API {
             }
         }
 
-        header("Cache-Control: max-age=30,must-revalidate,private");
-        header("ETag: " . self::etag($pset, $user, $gradets));
+        Navigation::header("Cache-Control: max-age=30,must-revalidate,private");
+        Navigation::header("ETag: " . self::etag($pset, $user, $gradets));
         return $r;
     }
 }
