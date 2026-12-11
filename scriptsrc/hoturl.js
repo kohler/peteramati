@@ -63,6 +63,9 @@ function hoturl_psetinfo(elt, page, args) {
     if ((v = p.getAttribute("data-pa-commit"))) {
         args.push("commit=" + encodeURIComponent(v));
     }
+    if ((v = p.getAttribute("data-pa-mode"))) {
+        args.push("mode=" + encodeURIComponent(v));
+    }
     let sheet;
     if ((page === "api/grade" || page === "=api/grade")
         && (sheet = p.pa__gradesheet)) {

@@ -15,6 +15,8 @@ class PsetRequest {
     public $viewer;
     /** @var Contact */
     public $user;
+    /** @var Contact */
+    public $pviewer;
     /** @var Pset */
     public $pset;
     /** @var PsetView */
@@ -45,6 +47,8 @@ class PsetRequest {
 
         // info, commit
         $this->info = PsetView::make($this->pset, $this->user, $viewer, $qreq->newcommit ?? $qreq->commit, true);
+        $this->info->apply_mode($qreq);
+        $this->pviewer = $this->info->permission_viewer();
         if ($this->info->repo) {
             $this->info->repo->upgrade();
         }
@@ -389,7 +393,7 @@ class PsetRequest {
     private function echo_leaderboard() {
         if ($this->_leaderboard_echoed
             || !$this->pset->has_leaderboard()
-            || !$this->viewer->can_view_leaderboard($this->pset)) {
+            || !$this->pviewer->can_view_leaderboard($this->pset)) {
             return;
         }
         $this->_leaderboard_echoed = true;
@@ -406,14 +410,14 @@ class PsetRequest {
 
     private function echo_grader() {
         if ((!$this->pset->gitless && !$this->info->is_grading_commit())
-            || !$this->viewer->can_view_grader($this->pset, $this->user)) {
+            || !$this->pviewer->can_view_grader($this->pset, $this->user)) {
             return;
         }
         $gradercid = $this->info->gradercid() ?? "";
         $pcm = $this->conf->pc_members_and_admins();
         $gpc = $pcm[$gradercid] ?? null;
         $value_post = "";
-        if ($this->viewer->can_set_grader($this->pset, $this->user)) {
+        if ($this->pviewer->can_set_grader($this->pset, $this->user)) {
             $sel = [];
             if (!$gpc) {
                 $sel["none"] = "(None)";
@@ -442,7 +446,7 @@ class PsetRequest {
                 $value = "???";
             }
         }
-        if ($this->viewer->privChair) {
+        if ($this->pviewer->privChair) {
             $value .= "&nbsp;" . become_user_link($gpc);
         }
         ContactView::echo_group("grader", $value . $value_post);
@@ -647,7 +651,7 @@ class PsetRequest {
         if ($lhd
             && isset($lhd->hours)
             && $lhd->hours > 0
-            && ($this->info->viewer->isPC || !$pset->obscure_late_hours)) {
+            && ($this->pviewer->isPC || !$pset->obscure_late_hours)) {
             $extra = [];
             if (isset($lhd->timestamp)) {
                 $extra[] = "commit at " . $this->conf->unparse_time($lhd->timestamp);
@@ -658,7 +662,7 @@ class PsetRequest {
             $extra = count($extra) ? ' <span style="font-weight:normal">(' . join(", ", $extra) . ')</span>' : "";
             $remarks[] = [!$pset->obscure_late_hours, "This commit uses " . plural($lhd->hours, "late hour") . $extra . "."];
         }
-        if (($this->info->is_lateish_commit() || $this->viewer->isPC)
+        if (($this->info->is_lateish_commit() || $this->pviewer->isPC)
             && $pset->handout_repo_url) {
             $last_handout = $pset->latest_handout_commit();
             $last_myhandout = $last_handout ? $this->info->derived_handout_hash() : null;
@@ -684,7 +688,7 @@ class PsetRequest {
                 }
             } else if ($last_handout && $pset->handout_warn_merge !== false) {
                 $remarks[] = [true, "Please create your repository by cloning our repository, and update psets by merging rather than rebasing.<br>Otherwise, we can’t tell whether your pset is fully up to date.<br>This command will mark your repository as merged with the handout, without changing its contents:<br><pre>git pull --allow-unrelated-histories --no-edit -s ours \"" . htmlspecialchars($pset->handout_repo_url) . "\" &amp;&amp; git push</pre>"];
-            } else if (!$last_handout && $this->viewer->isPC) {
+            } else if (!$last_handout && $this->pviewer->isPC) {
                 $hrepo = $pset->handout_repo();
                 $handout_files = $hrepo->ls_files($hrepo->repobranchname($pset->handout_branch));
                 if (!count($handout_files)) {
@@ -714,7 +718,7 @@ class PsetRequest {
     private function echo_flags() {
         assert(!$this->pset->gitless);
         $user = $this->user;
-        $viewer = $this->viewer;
+        $viewer = $this->pviewer;
         $admin = $viewer->isPC && $viewer !== $user;
         if (($viewer !== $user && !$admin)
             || $this->info->is_handout_commit()) {
@@ -773,7 +777,7 @@ class PsetRequest {
 
     private function echo_runner_buttons() {
         $user = $this->user;
-        $viewer = $this->viewer;
+        $viewer = $this->pviewer;
 
         $rbrunners = $hiddenrunners = [];
         foreach ($this->pset->runners as $r) {
@@ -830,7 +834,7 @@ class PsetRequest {
             $rr = $info->run_logger()->job_response($jobid);
         }
         if (!$rr
-            && !$info->viewer->can_run($info->pset, $runner, $info->user)) {
+            && !$info->permission_viewer()->can_run($info->pset, $runner, $info->user)) {
             return;
         }
         echo '<div id="run-', $runner->name, '" class="pa-runout"';
@@ -855,7 +859,7 @@ class PsetRequest {
     private function echo_runner_output() {
         $n = 0;
         foreach ($this->pset->runners as $runner) {
-            if ($this->viewer->can_view_run($this->pset, $runner, $this->user)) {
+            if ($this->pviewer->can_view_run($this->pset, $runner, $this->user)) {
                 echo $n ? '' : '<div class="pa-runoutlist">';
                 ++$n;
                 if ($runner->display_function) {
@@ -889,10 +893,13 @@ class PsetRequest {
             $this->conf->add_javascript("scripts/xterm.js");
         }
         $this->conf->header('<span class="pset-title">' . htmlspecialchars($this->pset->title) . '</span>', "body-pset");
-        if ($this->viewer->isPC) {
+        if ($this->pviewer->isPC) {
             $this->echo_session_list_links();
         }
         ContactView::echo_heading($this->user, $this->viewer);
+        if ($this->info->student_view()) {
+            $this->conf->feedback_msg(MessageItem::marked_note("<5>Student view: this page shows what the student can see. " . Ht::link("Exit student view", $this->conf->selfurl($this->qreq, ["mode" => null]))));
+        }
 
         // pset
         echo "<hr>\n";
@@ -911,6 +918,9 @@ class PsetRequest {
         }
         if ($this->user->extension) {
             echo '" data-pa-user-extension="yes';
+        }
+        if ($this->info->student_view()) {
+            echo '" data-pa-mode="student';
         }
         echo '">';
 

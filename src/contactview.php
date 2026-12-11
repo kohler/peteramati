@@ -230,10 +230,10 @@ class ContactView {
         } else if ($partner) {
             $partner_email = $partner->email;
         }
-        $editable = $info->viewer->can_set_repo($pset, $user) && !$user->is_anonymous;
+        $editable = $info->permission_viewer()->can_set_repo($pset, $user) && !$user->is_anonymous;
 
         $title = "partner";
-        if ($info->viewer->isPC && $partner) {
+        if ($info->permission_viewer()->isPC && $partner) {
             $title = $info->conf->hotlink($title, "pset", ["u" => $info->viewer->user_linkpart($partner), "pset" => $pset->id, "commit" => $info->hash()]);
         }
 
@@ -262,7 +262,7 @@ class ContactView {
             $result = $info->conf->qe("select " . ($user->is_anonymous ? "anon_username" : "email") . " from ContactInfo where contactId ?a", $backpartners);
             $p = array();
             while (($row = $result->fetch_row())) {
-                if ($info->viewer->isPC) {
+                if ($info->permission_viewer()->isPC) {
                     $p[] = $info->conf->hotlink(Ht::escape_text($row[0]), "pset", ["pset" => $pset->urlkey, "u" => $row[0]]);
                 } else {
                     $p[] = Ht::escape_text($row[0]);
@@ -306,7 +306,7 @@ class ContactView {
         }
         list($user, $pset, $partner, $repo) =
             array($info->user, $info->pset, $info->partner, $info->repo);
-        $editable = $info->viewer->can_set_repo($pset, $user) && !$user->is_anonymous;
+        $editable = $info->permission_viewer()->can_set_repo($pset, $user) && !$user->is_anonymous;
 
         $repo_url = $repo ? $repo->friendly_url() : "";
         $title = "repository";
@@ -337,7 +337,7 @@ class ContactView {
             }
             $value .= ' type="button" aria-label="Copy URL to clipboard">' . Icons::ui_copy() . '</button>';
         }
-        if ($repo && $info->viewer->privChair) {
+        if ($repo && $info->permission_viewer()->privChair) {
             $value .= " <small class=\"no-print\" style=\"padding-left:1em;font-size:60%\">{$repo->repoid}/{$repo->repogid}</small>";
         }
 
@@ -359,7 +359,7 @@ class ContactView {
                     $prepo_url = "";
                 }
                 $your_partner = "your partner’s";
-                if ($info->viewer->isPC) {
+                if ($info->permission_viewer()->isPC) {
                     $your_partner = $info->conf->hotlink($your_partner, "pset", ["pset" => $pset->urlkey, "u" => $info->viewer->user_linkpart($partner)]);
                 }
                 $ms->error_at("partner", "<5>This repository differs from {$your_partner}{$prepo_url}.");
@@ -413,7 +413,7 @@ class ContactView {
         global $Qreq;
         list($user, $pset, $partner, $repo) =
             array($info->user, $info->pset, $info->partner, $info->repo);
-        $editable = $info->viewer->can_set_repo($pset, $user) && !$user->is_anonymous;
+        $editable = $info->permission_viewer()->can_set_repo($pset, $user) && !$user->is_anonymous;
         $branch = $user->branch($pset);
         $id = null;
 
@@ -444,7 +444,7 @@ class ContactView {
 
     static function echo_directory_group(PsetView $info) {
         global $Qreq;
-        $editable = $info->viewer->can_set_repo($info->pset, $info->user)
+        $editable = $info->permission_viewer()->can_set_repo($info->pset, $info->user)
             && !$info->user->is_anonymous;
         $directory = $info->user->pset_directory($info->pset);
         if (!$editable
@@ -479,7 +479,7 @@ class ContactView {
         global $Qreq;
         $n = 0;
         foreach ($info->pset->downloads as $dl) {
-            if ($info->user == $info->viewer
+            if ($info->user == $info->permission_viewer()
                 && (!$dl->visible
                     || (is_int($dl->visible) && $dl->visible > Conf::$now))) {
                 continue;
@@ -493,7 +493,7 @@ class ContactView {
                 $all_dltimes = $info->user_jnote("downloaded_at");
                 if ($all_dltimes && isset($all_dltimes->{$dl->key})) {
                     foreach ($all_dltimes->{$dl->key} as $dltime) {
-                        if (!isset($dltime[1]) || $dltime[1] == $info->viewer->contactId) {
+                        if (!isset($dltime[1]) || $dltime[1] == $info->permission_viewer()->contactId) {
                             $timer_start = $timer_start ? min($timer_start, $dltime[0]) : $dltime[0];
                         }
                     }
@@ -612,7 +612,7 @@ For example, try these commands: <pre>git commit --allow-empty --author=\"" . ht
             //$xnotes[] = "fetched " . ago($repo->snapat);
             $xnotes[] = "last checked " . ago($repo->snapcheckat);
             $notes[] = join(", ", $xnotes);
-            if ($info->user !== $info->viewer && !$info->user_can_view_repo_contents()) {
+            if ($info->user !== $info->permission_viewer() && !$info->user_can_view_repo_contents()) {
                 $notes[] = self::unconfirmed_repository_note($info);
             }
         }

@@ -18,6 +18,10 @@ class PsetView {
     public $viewer;
     /** @var bool */
     public $pc_view;
+    /** @var bool */
+    private $_student_view = false;
+    /** @var Contact */
+    private $_pviewer;
     /** @var ?Repository
      * @readonly */
     public $repo;
@@ -120,6 +124,7 @@ class PsetView {
         $this->pset = $pset;
         $this->user = $user;
         $this->viewer = $viewer;
+        $this->_pviewer = $viewer;
         $this->pc_view = $viewer->isPC;
         assert($viewer->contactId === $user->contactId || $this->pc_view);
         if ($viewer->contactId === $user->contactId && $viewer !== $user) {
@@ -145,6 +150,37 @@ class PsetView {
             $info->set_hash($hash, $refresh);
         }
         return $info;
+    }
+
+    /** Render this view as the user would see it. The viewer is unchanged,
+     * but permission checks use the user.
+     * @param bool $on */
+    function set_student_view($on) {
+        if (!$on || !$this->viewer->isPC) {
+            return;
+        }
+        $this->_student_view = true;
+        $this->_pviewer = $this->user;
+        $this->pc_view = false;
+        $this->_vf = null;
+        $this->_can_view_grade = null;
+    }
+
+    /** @param Qrequest $qreq */
+    function apply_mode($qreq) {
+        $this->set_student_view($qreq->mode === "student");
+    }
+
+    /** @return bool */
+    function student_view() {
+        return $this->_student_view;
+    }
+
+    /** Return the contact whose permissions govern this view: the viewer,
+     * or the user in student view.
+     * @return Contact */
+    function permission_viewer() {
+        return $this->_pviewer;
     }
 
     /** @param ?string $bhash
@@ -687,6 +723,7 @@ class PsetView {
             return null;
         }
         $prevv = PsetView::make($prevp, $this->user, $this->viewer);
+        $prevv->set_student_view($this->_student_view);
         return $prevv->grading_commit();
     }
 
@@ -1397,10 +1434,10 @@ class PsetView {
     private function vf() {
         if ($this->_vf === null) {
             $this->_vf = 0;
-            if ($this->viewer->isPC && $this->viewer->can_view_pset($this->pset)) {
+            if ($this->_pviewer->isPC && $this->_pviewer->can_view_pset($this->pset)) {
                 $this->_vf |= VF_TF;
             }
-            if (($this->user === $this->viewer || ($this->_vf & VF_TF) !== 0)
+            if (($this->user === $this->_pviewer || ($this->_vf & VF_TF) !== 0)
                 && $this->pset->visible_student()
                 && ($this->pset->gitless_grades
                     || ($this->repo && $this->user_can_view_repo_contents()))) {
@@ -1500,7 +1537,7 @@ class PsetView {
     /** @return bool */
     function can_view_some_grade() {
         if ($this->_can_view_grade === null) {
-            if ($this->viewer->isPC && $this->viewer->can_view_pset($this->pset)) {
+            if ($this->_pviewer->isPC && $this->_pviewer->can_view_pset($this->pset)) {
                 $this->_can_view_grade = true;
             } else if (($vf = $this->vf()) === 0) {
                 $this->_can_view_grade = false;
@@ -1607,7 +1644,7 @@ class PsetView {
 
     /** @return bool */
     function can_view_repo_contents($cached = false) {
-        return $this->repo && $this->viewer->can_view_repo_contents($this->repo, $this->branch, $cached);
+        return $this->repo && $this->_pviewer->can_view_repo_contents($this->repo, $this->branch, $cached);
     }
 
     /** @return bool */
@@ -1685,7 +1722,8 @@ class PsetView {
 
     /** @return bool */
     function viewer_is_grader() {
-        return $this->viewer->contactId > 0
+        return !$this->_student_view
+            && $this->viewer->contactId > 0
             && $this->viewer->contactId === $this->gradercid();
     }
 
@@ -2107,7 +2145,7 @@ class PsetView {
         // collect warnings from runner output
         foreach ($this->pset->runners as $runner) {
             if ($runner->transfer_warnings
-                && $this->viewer->can_view_transferred_warnings($this->pset, $runner, $this->user)
+                && $this->_pviewer->can_view_transferred_warnings($this->pset, $runner, $this->user)
                 && ($output = $this->latest_recorded_job_output($runner->name))) {
                 $this->transfer_warning_lines(explode("\n", $output), $runner->transfer_warnings_priority ?? 0.0);
             }
@@ -2150,6 +2188,9 @@ class PsetView {
             if ($snv !== $this->notesversion() || $this->has_pinned_answers()) {
                 $xargs["snv"] = $snv;
             }
+        }
+        if ($this->_student_view) {
+            $xargs["mode"] = "student";
         }
         foreach ($param ?? [] as $k => $v) {
             $xargs[$k] = $v;
@@ -2411,7 +2452,7 @@ class PsetView {
     /** @return LineNotesOrder */
     function visible_line_notes() {
         $ln = $this->empty_line_notes();
-        if ($this->viewer->can_view_comments($this->pset)) {
+        if ($this->_pviewer->can_view_comments($this->pset)) {
             if ($this->hash() !== null) {
                 $ln->add_json_map($this->commit_jnote("linenotes") ?? []);
             }
@@ -2693,7 +2734,7 @@ class PsetView {
         if ($dinfo->markdown_allowed()) {
             $icons[] = "markdown";
             $bts[] = '<button type="button" class="btn ui pa-diff-toggle-markdown need-tooltip'
-                . ($hide_left && $dinfo->markdown() ? " btn-primary" : "")
+                . ($dinfo->markdown_default() ? " btn-primary" : "")
                 . '" aria-label="Markdown">' . Icons::markdown() . '</button>';
         } else if ($dinfo->language) {
             $icons[] = "hide-comments";
@@ -2729,9 +2770,10 @@ class PsetView {
         $only_content = !!($args["only_content"] ?? false);
         $no_heading = ($args["no_heading"] ?? false) || $only_content;
         $no_grades = ($args["only_diff"] ?? false) || $only_content;
-        $hide_left = ($args["hide_left"] ?? false)
-            && !$only_content
-            && $dinfo->has_insertion();
+        $hide_left = $dinfo->file_inserted()
+            || (($args["hide_left"] ?? false)
+                && !$only_content
+                && $dinfo->has_insertion());
         $linenotes = $lnorder->file($file);
         $hide_source = self::inline_svg($dinfo) && empty($linenotes);
         $hide_comments = $this->hide_comments
@@ -2835,7 +2877,7 @@ class PsetView {
         }
 
         echo '<div id="', $tabid, '" class="pa-dg pa-filediff';
-        if ($hide_left || $dinfo->file_inserted()) {
+        if ($hide_left) {
             echo " pa-hide-left";
         }
         if ($hide_source) {
@@ -2864,7 +2906,7 @@ class PsetView {
         }
         if ($dinfo->highlight()) {
             echo " need-highlight";
-        } else if ($hide_left && $dinfo->markdown()) {
+        } else if ($dinfo->markdown_default()) {
             echo " need-markdown";
         }
         echo ' need-decorate"';
@@ -2910,7 +2952,7 @@ class PsetView {
                 echo "<script>\$pa.render_text_page()</script>\n";
                 $this->need_format = false;
             }
-            if ($dinfo->highlight() || ($hide_left && $dinfo->markdown())) {
+            if ($dinfo->highlight() || $dinfo->markdown_default()) {
                 echo "<script>\$pa.decorate_diff_page()</script>\n";
             }
         }

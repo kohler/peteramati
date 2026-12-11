@@ -84,6 +84,8 @@ export class Filediff {
                         toggleClass(this.element, "pa-hide-comments", hide_comments);
                         showlines && this.element.setAttribute("data-pa-showlines", showlines);
                         p.appendChild(this.element);
+                        $(this.element.previousSibling).find(".pa-diff-toggle-markdown")
+                            .toggleClass("btn-primary", hasClass(this.element, "need-markdown"));
                         this.decorate();
                         $pa.render_text_page();
                     }

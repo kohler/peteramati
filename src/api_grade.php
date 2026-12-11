@@ -134,6 +134,7 @@ class Grade_API {
 
     static function grade(Contact $user, Qrequest $qreq, APIData $api) {
         $info = PsetView::make($api->pset, $api->user, $user);
+        $info->apply_mode($qreq);
         if (($err = $api->prepare_grading_commit($info))) {
             return $err;
         }

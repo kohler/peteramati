@@ -263,6 +263,39 @@ final class DiffInfo implements Iterator {
     }
 
     /** @return bool */
+    function markdown_default() {
+        return $this->markdown() && $this->shows_all_lines();
+    }
+
+    /** Return true if the diff contains every line of the new file.
+     * @return bool */
+    function shows_all_lines() {
+        if (($this->_flags & (DiffConfig::F_UNLOADED | DiffConfig::F_TRUNCATED | DiffConfig::F_BINARY)) !== 0) {
+            return false;
+        }
+        $lb = 1;
+        for ($p = 0; $p !== $this->_diffsz; $p += 4) {
+            $ch = $this->_diff[$p];
+            if ($ch === "@") {
+                // a trailing `@@` may hide more lines
+                if ($p + 4 === $this->_diffsz) {
+                    if (!$this->_dctx->repo) {
+                        return false;
+                    }
+                    $rfc = $this->_dctx->repo->file_content($this->repo_hash("b"), $this->repo_filename());
+                    return count($rfc->lines) === $lb - 1;
+                }
+            } else if ($ch !== "-") {
+                if ($this->_diff[$p + 2] !== $lb) {
+                    return false;
+                }
+                ++$lb;
+            }
+        }
+        return true;
+    }
+
+    /** @return bool */
     function markdown_allowed() {
         return ($this->_flags & DiffConfig::F_MARKDOWN_ALLOWED) !== 0;
     }

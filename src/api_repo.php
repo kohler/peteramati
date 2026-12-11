@@ -255,6 +255,7 @@ class Repo_API {
         $nav = $qreq->navigation();
         $nav->set_site_path_relative($qreq->base ?? null);
         $info = PsetView::make($api->pset, $api->user, $user);
+        $info->apply_mode($qreq);
         if (($qreq->base_commit ?? $qreq->base_hash ?? "") === "") {
             $base_commit = $info->base_handout_commit();
         } else {
