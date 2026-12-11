@@ -39,6 +39,8 @@ final class DiffInfo implements Iterator {
     private $_itpos = 0;
     /** @var DiffContext */
     private $_dctx;
+    /** @var ?list<int> */
+    private $_line_kinds;
 
     const MAXLINES = 8000;
     const MAXDIFFSZ = self::MAXLINES << 2;
@@ -262,6 +264,23 @@ final class DiffInfo implements Iterator {
         return ($this->_flags & DiffConfig::F_MARKDOWN) !== 0;
     }
 
+    /** Return the kind of new-file line `$lineb`: blank, comment-only, or
+     * code, as MinihighlightSummary::LK_*. Returns null if unknown.
+     * @param int $lineb
+     * @return ?int */
+    function line_kind($lineb) {
+        if ($this->_line_kinds === null) {
+            $this->_line_kinds = [];
+            if ($this->language
+                && $this->_dctx->repo
+                && MinihighlightSummary::supports($this->language)) {
+                $rfc = $this->_dctx->repo->file_content($this->repo_hash("b"), $this->repo_filename());
+                $this->_line_kinds = MinihighlightSummary::line_kinds($this->language, $rfc->lines) ?? [];
+            }
+        }
+        return $this->_line_kinds[$lineb - 1] ?? null;
+    }
+
     /** @return bool */
     function markdown_default() {
         return $this->markdown() && $this->shows_all_lines();
@@ -348,11 +367,22 @@ final class DiffInfo implements Iterator {
             return null;
         }
         for ($p = $this->_diffsz - 4; $p >= 0; $p -= 4) {
-            if ($this->_diff[$p + $off] !== null) {
+            if ($this->entry_has_line($p, $off)) {
                 return $this->_diff[$p + $off];
             }
         }
         return null;
+    }
+
+    /** Return true if the entry at `$p` has a line on side `$off`. Insertions
+     * and deletions record the other side’s next line number, which does not
+     * count.
+     * @param int $p
+     * @param 1|2 $off
+     * @return bool */
+    private function entry_has_line($p, $off) {
+        $ch = $this->_diff[$p];
+        return $ch === " " || $ch === ($off === 1 ? "-" : "+");
     }
 
     /** Return the indexes of entries covered by `$ranges`. A line with no
@@ -376,7 +406,7 @@ final class DiffInfo implements Iterator {
             for ($p = 0; $p < $this->_diffsz; $p += 4) {
                 if ($this->_diff[$p] === "@") {
                     $ln = 0;
-                } else if ($this->_diff[$p + $off] !== null) {
+                } else if ($this->entry_has_line($p, $off)) {
                     $ln = $this->_diff[$p + $off];
                 }
                 $before[$p >> 2] = $ln;
@@ -388,8 +418,8 @@ final class DiffInfo implements Iterator {
                     $after = null;
                     continue;
                 }
-                $v = $this->_diff[$p + $off];
-                if ($v !== null) {
+                if ($this->entry_has_line($p, $off)) {
+                    $v = $this->_diff[$p + $off];
                     $after = $v;
                     $lo = $hi = $v;
                 } else if (($b = $before[$p >> 2]) > 0) {

@@ -2985,6 +2985,16 @@ class PsetView {
         $bln = $x[3] ? "b" . $x[3] : "";
         if ($hidden && $x[0]) {
             $x[0] .= " pa-redacted";
+            // mark lines that `hidecomments` would hide
+            if ($l[0] === "+") {
+                $lk = $dinfo->line_kind($l[2]);
+                if ($lk === MinihighlightSummary::LK_BLANK
+                    || ($lk === null && trim($l[3], " \t\r") === "")) {
+                    $x[0] .= " pa-gblank";
+                } else if ($lk === MinihighlightSummary::LK_COMMENT) {
+                    $x[0] .= " pa-gcomment";
+                }
+            }
             $x[4] = HideLines::redacted_text("{$dinfo->filename}:{$aln}:{$bln}");
             $linenotes = null;
         }

@@ -108,6 +108,10 @@ class MinihighlightSummary {
     const CHF_CPP_RAW = 8;
     const CHF_NL = 16;
 
+    const LK_BLANK = 0;
+    const LK_COMMENT = 1;
+    const LK_CODE = 2;
+
     /** @var array<string,?array> */
     static private $specs = [
         "cpp" => null, "c" => null, "javascript" => null, "typescript" => null,
@@ -245,6 +249,87 @@ class MinihighlightSummary {
         return [$d + 1, new MinihighlightState("s", ")" . substr($line, $p, $d - $p) . "\"", self::SF_MULTILINE)];
     }
 
+    /** Scan `$text` from `$pos` through the end of its line, updating lexer
+     * state `$state`. Raises `$kind` to LK_COMMENT if the line contains comment
+     * text, and to LK_CODE if it contains anything else but whitespace.
+     * @param MinihighlightSpec $sp
+     * @param string $text
+     * @param int $pos
+     * @param int $len
+     * @param ?MinihighlightState &$state
+     * @param 0|1|2 &$kind
+     * @return int position after the line */
+    static private function scan_line($sp, $text, $pos, $len, &$state, &$kind) {
+        $table = $sp->table;
+        while ($pos < $len) {
+            $c = ord($text[$pos]);
+            $f = $c < 128 ? $table[$c] : 0;
+            if ($f & self::CHF_NL) {
+                return $pos + 1;
+            } else if ($state !== null) {
+                $k = $state->k === "bc" ? self::LK_COMMENT : self::LK_CODE;
+                $pos0 = $pos;
+                list($pos, $state) = self::consume($text, $pos, $len, $state);
+                if ($pos !== $pos0) {
+                    $kind = max($kind, $k);
+                }
+            } else if ($f === 0) {
+                if ($c !== 32 && $c !== 9 && $c !== 13) {
+                    $kind = self::LK_CODE;
+                }
+                ++$pos;
+            } else if (($f & self::CHF_LC)
+                       && self::find_at($sp->lc, $text, $pos) !== null) {
+                // line comment: rest of the line
+                $kind = max($kind, self::LK_COMMENT);
+                $nl = strpos($text, "\n", $pos);
+                $pos = $nl === false ? $len : $nl;
+            } else if (($f & self::CHF_BC)
+                       && ($bc = self::find_at($sp->bc, $text, $pos)) !== null) {
+                // block comment
+                $kind = max($kind, self::LK_COMMENT);
+                list($pos, $state) = self::consume($text, $pos + strlen($bc->o), $len,
+                    new MinihighlightState("bc", $bc->c, $bc->f));
+            } else if (($f & self::CHF_STRING)
+                       && ($sd = self::find_at($sp->strings, $text, $pos)) !== null) {
+                // string
+                $kind = self::LK_CODE;
+                list($pos, $state) = self::consume($text, $pos + strlen($sd->o), $len,
+                    new MinihighlightState("s", $sd->c, $sd->f));
+            } else if (($f & self::CHF_CPP_RAW)
+                       && ($raw = self::cpp_raw_at($text, $pos, $len)) !== null) {
+                // C++ raw string `(?:u|u8|U|L)?R"--delim--( ... )--delim--"`
+                $kind = self::LK_CODE;
+                list($pos, $state) = self::consume($text, $raw[0], $len, $raw[1]);
+            } else {
+                // a flagged character that opened nothing (e.g. `/` division)
+                $kind = self::LK_CODE;
+                ++$pos;
+            }
+        }
+        return $pos;
+    }
+
+    /** Classify each line of a file as blank (LK_BLANK), comment-only
+     * (LK_COMMENT), or containing code (LK_CODE).
+     * @param ?string $lang
+     * @param list<string> $lines
+     * @return ?list<0|1|2>  null if unsupported; else one kind per line */
+    static function line_kinds($lang, $lines) {
+        $sp = self::spec($lang);
+        if ($sp === null) {
+            return null;
+        }
+        $state = null;
+        $out = [];
+        foreach ($lines as $line) {
+            $kind = self::LK_BLANK;
+            self::scan_line($sp, $line, 0, strlen($line), $state, $kind);
+            $out[] = $kind;
+        }
+        return $out;
+    }
+
     /** Compute the entry-state transition list for a file.
      * @param ?string $lang
      * @param string|list<string> $input  full file content (line endings \r\n,
@@ -261,7 +346,6 @@ class MinihighlightSummary {
             return null;
         }
         $texts = is_string($input) ? [$input] : $input;
-        $table = $sp->table;
         $textindex = -1;
         $text = "";
         $len = 0;
@@ -294,40 +378,8 @@ class MinihighlightSummary {
                 $entry = $state;
             }
             // scan to the end of the line
-            while ($pos < $len) {
-                $c = ord($text[$pos]);
-                $f = $c < 128 ? $table[$c] : 0;
-                if ($f & self::CHF_NL) {
-                    ++$pos;
-                    break;
-                } else if ($state !== null) {
-                    list($pos, $state) = self::consume($text, $pos, $len, $state);
-                } else if ($f === 0) {
-                    ++$pos;
-                } else if (($f & self::CHF_LC)
-                           && self::find_at($sp->lc, $text, $pos) !== null) {
-                    // line comment: rest of the line
-                    $nl = strpos($text, "\n", $pos);
-                    $pos = $nl === false ? $len : $nl;
-                } else if (($f & self::CHF_BC)
-                           && ($bc = self::find_at($sp->bc, $text, $pos)) !== null) {
-                    // block comment
-                    list($pos, $state) = self::consume($text, $pos + strlen($bc->o), $len,
-                        new MinihighlightState("bc", $bc->c, $bc->f));
-                } else if (($f & self::CHF_STRING)
-                           && ($sd = self::find_at($sp->strings, $text, $pos)) !== null) {
-                    // string
-                    list($pos, $state) = self::consume($text, $pos + strlen($sd->o), $len,
-                        new MinihighlightState("s", $sd->c, $sd->f));
-                } else if (($f & self::CHF_CPP_RAW)
-                           && ($raw = self::cpp_raw_at($text, $pos, $len)) !== null) {
-                    // C++ raw string `(?:u|u8|U|L)?R"--delim--( ... )--delim--"`
-                    list($pos, $state) = self::consume($text, $raw[0], $len, $raw[1]);
-                } else {
-                    // a flagged character that opened nothing (e.g. `/` division)
-                    ++$pos;
-                }
-            }
+            $kind = self::LK_BLANK;
+            $pos = self::scan_line($sp, $text, $pos, $len, $state, $kind);
             ++$lineno;
         }
         return $out;

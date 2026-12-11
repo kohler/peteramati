@@ -892,8 +892,46 @@ function reveal_redacted(evt) {
         lineid = blm ? "b" + blm : "a" + dl.children[0].getAttribute("data-landmark"),
         top = dl.getBoundingClientRect().top;
     fd.reload().then(() => fd.line(lineid)).then(ln => {
-        window.scrollBy(0, ln.element.getBoundingClientRect().top - top);
+        // the revealed line may be hidden (e.g., a comment under `hidecomments`);
+        // pin the next visible line in its place, or the bottom of the previous
+        for (const lnx of Linediff.all(ln)) {
+            if (lnx.is_visible()) {
+                pin_line(lnx.element, "top", top);
+                return;
+            }
+        }
+        const prev = ln.visible_source();
+        prev && pin_line(prev.element, "bottom", top);
     }).catch(() => {});
+}
+
+// Keep `elt`’s `edge` at viewport position `y` while layout settles, until the
+// user scrolls or interacts
+function pin_line(elt, edge, y) {
+    const events = ["wheel", "keydown", "pointerdown", "touchstart"],
+        ro = new ResizeObserver(fix),
+        timer = setTimeout(stop, 1000);
+    function fix() {
+        if (!elt.isConnected || !elt.offsetParent) {
+            stop();
+            return;
+        }
+        const delta = elt.getBoundingClientRect()[edge] - y;
+        delta && window.scrollBy(0, delta);
+    }
+    function stop() {
+        ro.disconnect();
+        clearTimeout(timer);
+        for (const e of events) {
+            window.removeEventListener(e, stop, true);
+        }
+    }
+    fix();
+    ro.observe(document.body);
+    ro.observe(elt.closest(".pa-filediff"));
+    for (const e of events) {
+        window.addEventListener(e, stop, {capture: true, passive: true});
+    }
 }
 
 $(document).on("click", ".pa-redacted", reveal_redacted);

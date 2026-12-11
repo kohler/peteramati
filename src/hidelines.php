@@ -90,10 +90,10 @@ class HideLines {
                 }
                 foreach ($entries as $i => $_) {
                     $e = $di->entry($i);
-                    if ($e[1] !== null) {
+                    if ($e[0] !== "+") {
                         $lineids["a{$e[1]}"] = true;
                     }
-                    if ($e[2] !== null) {
+                    if ($e[0] !== "-") {
                         $lineids["b{$e[2]}"] = true;
                     }
                 }

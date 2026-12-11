@@ -131,3 +131,74 @@ test("lone \\r does not shift line numbers", () => {
     const got = php_entry_states("cpp", php_summary("cpp", text), lines.length).map(norm);
     assert.deepEqual(got, want);
 });
+
+// Line kinds: 0 blank, 1 comment-only, 2 code. The JS side classifies
+// minihighlight output as the diff renderer does (diff-markdown.js): blank if
+// it is only whitespace, comment-only if it is only comment spans and
+// whitespace, otherwise code.
+function js_line_kinds(lang, lines) {
+    const kinds = [];
+    let state = null;
+    for (const line of lines) {
+        const r = minihighlight(line, lang, state);
+        const rest = r.value.replace(/<span class="hljs-comment">[^<]*<\/span>/g, "");
+        if (/<|[^ \t\r\n]/.test(rest)) {
+            kinds.push(2);
+        } else {
+            kinds.push(rest.length === r.value.length ? 0 : 1);
+        }
+        state = r.top;
+    }
+    return kinds;
+}
+
+function php_line_kinds(lang, lines) {
+    const code = 'require $argv[1]; $in = json_decode(stream_get_contents(STDIN), true);'
+        + ' echo json_encode(MinihighlightSummary::line_kinds($in["lang"], $in["lines"]));';
+    const out = execFileSync("php", ["-r", code, root + "/src/minihighlightsummary.php"], {
+        input: JSON.stringify({ lang, lines }), encoding: "utf8"
+    });
+    return JSON.parse(out);
+}
+
+const kind_corpus = {
+    cpp: [
+        "// a line comment",
+        "   ",
+        "",
+        "int x; // trailing comment",
+        "/* block",
+        "",
+        "   ",
+        "   still comment */",
+        "/* a */ /* b */",
+        "/* a */ x;",
+        "const char *s = \"// not a comment\";",
+        "const char *r = R\"d(",
+        "// inside raw string",
+        ")d\";",
+        "\t/* tab-indented */"
+    ],
+    python: [
+        "# comment",
+        "x = '''string",
+        "# not a comment",
+        "",
+        "'''  # after string",
+        "  # indented comment"
+    ],
+    shell: [
+        "# comment",
+        "echo hi # trailing",
+        "  "
+    ]
+};
+
+for (const [lang, lines] of Object.entries({...corpus, ...kind_corpus})) {
+    test(`PHP line kinds agree with minihighlight (${lang}${kind_corpus[lang] ? ", kinds corpus" : ""})`, () => {
+        const want = js_line_kinds(lang, lines), got = php_line_kinds(lang, lines);
+        for (let i = 0; i < lines.length; ++i) {
+            assert.equal(got[i], want[i], `line ${i + 1} (${JSON.stringify(lines[i])}): kind mismatch`);
+        }
+    });
+}
