@@ -308,7 +308,8 @@ this format.
     * `"section"` — a heading that groups following entries;
     * `"timermark"`, `"duration"` — time-based entries;
     * `"formula"` — a computed grade (see `formula`);
-    * `"none"` — no value (display only).
+    * `"none"` — no value (display only);
+    * `"solution"` — no value; displays its description in an outlined box.
 
     Custom types may be defined in the top-level `_grade_types`.
 

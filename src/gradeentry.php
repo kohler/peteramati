@@ -344,7 +344,7 @@ class GradeEntry {
         } else if ($type === "duration") {
             $this->type_tabular = $this->type_numeric = true;
             $this->vtype = self::VTDURATION;
-        } else if (in_array($type, ["text", "shorttext", "markdown", "section", "none"], true)) {
+        } else if (in_array($type, ["text", "shorttext", "markdown", "section", "none", "solution"], true)) {
             $this->type_tabular = $this->type_numeric = false;
         } else if ($type === "select"
                    && isset($g->options)

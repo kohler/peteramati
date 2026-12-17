@@ -208,6 +208,23 @@ GradeClass.add("none", {
     want_sidebar: false
 });
 
+GradeClass.add("solution", {
+    mount_show: function (elt) {
+        addClass(elt.closest(".pa-p"), "pa-p-solution");
+    },
+    mount_edit: function (elt) {
+        addClass(elt.closest(".pa-p"), "pa-p-solution");
+    },
+    update_show: function () {
+        return true;
+    },
+    update_edit: function () {
+        return true;
+    },
+    type_tabular: false,
+    want_sidebar: false
+});
+
 
 const DGSELECTOR = ".pa-dg, .pa-gradelist";
 

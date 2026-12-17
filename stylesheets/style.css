@@ -2799,6 +2799,20 @@ td.mhcb {
 .pa-p-section > label.pa-pt {
 	font-size: larger;
 }
+.pa-p-solution {
+	display: block;
+	width: fit-content;
+	border: 1px solid #8ab8e6;
+	border-radius: 6px;
+	padding: 0.375rem 0.625rem 0.125rem;
+	--pa-markdown-fs: 100%;
+}
+.pa-p-solution > .pa-pt {
+	color: #2b5f91;
+}
+.pa-p-solution > .pa-pv {
+	display: none;
+}
 .pa-preview-border {
 	max-width: 800px;
 	border-top: 1px dashed black;
@@ -2879,6 +2893,22 @@ td.mhcb {
 .is-modal > .pa-p, .is-modal > .pa-ptop {
 	padding-left: 1rem;
 	padding-right: 1rem;
+}
+.is-main > .pa-p-solution {
+	margin-left: 1.5rem;
+	margin-right: 1.5rem;
+	padding-left: 0.625rem;
+	padding-right: 0.625rem;
+}
+.is-mainsb > .pa-p-solution {
+	margin-left: 1.5rem;
+	padding-left: 0.625rem;
+}
+.is-modal > .pa-p-solution {
+	margin-left: 1rem;
+	margin-right: 1rem;
+	padding-left: 0.625rem;
+	padding-right: 0.625rem;
 }
 .pa-scores-hidden > .pa-score {
 	color: #888888;
