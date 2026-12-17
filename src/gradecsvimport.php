@@ -15,7 +15,7 @@ class GradeCsvImport {
     public $autogrades;
 
     /** Columns that identify a user, in order of preference. */
-    const USER_COLUMNS = ["email", "github_username", "huid", "username", "user", "name"];
+    const USER_COLUMNS = ["email", "github_username", "huid", "id", "username", "user", "name", "first", "last"];
 
     /** @param bool $autogrades */
     function __construct(Pset $pset, $autogrades) {
@@ -39,6 +39,12 @@ class GradeCsvImport {
         return $unknown;
     }
 
+    /** @param list<string> $header
+     * @return bool */
+    static function has_user_column($header) {
+        return !empty(array_intersect($header, self::USER_COLUMNS));
+    }
+
     /** Return the user identified by `$row`, the identifying text, and
      * any warnings. The text is `""` if the row identifies no one.
      * @param CsvRow|array<string,string> $row
@@ -52,14 +58,22 @@ class GradeCsvImport {
                 $w[] = "`github_username` {$who} looks like an anonymous username";
             }
             return [$this->conf->user_by_whatever($who, Conf::USERNAME_GITHUB), $who, $w];
-        } else if (($who = $row["huid"] ?? "") !== "" && $who !== "-") {
+        } else if ((($who = $row["huid"] ?? "") !== "" && $who !== "-")
+                   || (($who = $row["id"] ?? "") !== "" && $who !== "-")) {
+            // `id` is the HUID, as in `report.php` exports
             return [$this->conf->user_by_whatever($who, Conf::USERNAME_HUID), $who, []];
         } else if ((($who = $row["username"] ?? "") !== "" && $who !== "-")
                    || (($who = $row["user"] ?? "") !== "" && $who !== "-")) {
             // `[anonNNN]` and `anonNNN` match anonymous usernames
             return [$this->conf->user_by_whatever($who, Conf::USERNAME_USERNAME), $who, []];
-        } else if (($who = $row["name"] ?? "") !== "") {
-            list($first, $last) = Text::split_name($who);
+        } else if (($who = $row["name"] ?? "") !== ""
+                   || ($who = trim(($row["first"] ?? "") . " " . ($row["last"] ?? ""))) !== "") {
+            if (($row["name"] ?? "") === "" && ($row["last"] ?? "") !== "") {
+                $first = trim($row["first"] ?? "");
+                $last = trim($row["last"]);
+            } else {
+                list($first, $last) = Text::split_name($who);
+            }
             $user = $this->conf->user_by_query("firstName like '?s%' and lastName=?", [$first, $last]);
             if ($user
                 && $user->firstName != $first

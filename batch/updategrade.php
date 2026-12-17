@@ -28,6 +28,8 @@ class UpdateGrade_Batch {
     public $max = false;
     /** @var bool */
     public $present = false;
+    /** @var ?bool */
+    public $autograde;
     /** @var ?string */
     public $csv_text;
     /** @var string */
@@ -132,24 +134,25 @@ class UpdateGrade_Batch {
         if ($v instanceof GradeError) {
             throw new CommandLineException("`{$ge->key}`: {$v->message}");
         }
-        $this->updates["grades"] = $this->updates["grades"] ?? (object) [];
-        $this->updates["grades"]->{$ge->key} = $v === false ? null : $v;
+        $field = $this->autograde ? "autogrades" : "grades";
+        $this->updates[$field] = $this->updates[$field] ?? (object) [];
+        $this->updates[$field]->{$ge->key} = $v === false ? null : $v;
     }
 
     /** @param object $grades
-     * @param ?object $old */
-    private function apply_present($grades, $old) {
+     * @param ?object $oldgrades */
+    private function apply_present($grades, $oldgrades) {
         foreach (get_object_vars($grades) as $k => $v) {
-            if (($old->grades->$k ?? null) === null)
+            if (($oldgrades->$k ?? null) === null)
                 unset($grades->$k);
         }
     }
 
     /** @param object $grades
-     * @param ?object $old */
-    private function apply_max($grades, $old) {
+     * @param ?object $oldgrades */
+    private function apply_max($grades, $oldgrades) {
         foreach (get_object_vars($grades) as $k => $v) {
-            $ov = $old->grades->$k ?? null;
+            $ov = $oldgrades->$k ?? null;
             if ($ov === null || is_int($ov) || is_float($ov)) {
                 if ($ov !== null && ($v === null || ((is_int($v) || is_float($v)) && $v <= $ov))) {
                     unset($grades->$k);
@@ -182,7 +185,8 @@ class UpdateGrade_Batch {
 
     /** @return int */
     private function run_csv() {
-        $import = new GradeCsvImport($this->pset, false);
+        // by default, like the pset page uploader, CSV grades are autogrades
+        $import = new GradeCsvImport($this->pset, $this->autograde ?? true);
         $csv = new CsvParser($this->csv_text);
         $csv->set_header($csv->next_list());
         $header = $csv->header();
@@ -192,6 +196,9 @@ class UpdateGrade_Batch {
                 throw new CommandLineException("{$this->csv_name}: `--commit` cannot be combined with a `hash` column");
             }
             $header = array_values(array_diff($header, ["hash"]));
+        }
+        if (!GradeCsvImport::has_user_column($header)) {
+            throw (new CommandLineException("{$this->csv_name}: No user column"))->add_context("(Users are identified by " . join(", ", GradeCsvImport::USER_COLUMNS) . ".)");
         }
         if (!$this->force && ($bad = $import->unknown_columns($header))) {
             throw new CommandLineException("{$this->csv_name}: Unknown columns " . join(", ", $bad) . " (use --force to ignore them)");
@@ -206,6 +213,7 @@ class UpdateGrade_Batch {
                 fwrite(STDERR, "{$pfx}warning: {$w}\n");
             }
             if ($who === "") {
+                fwrite(STDERR, "{$pfx}warning: no user identified, row skipped\n");
                 continue;
             } else if (!$user) {
                 fwrite(STDERR, "{$pfx}unknown user {$who}\n");
@@ -279,15 +287,17 @@ class UpdateGrade_Batch {
             $key .= "/" . substr($info->hash(), 0, 12);
         }
         $old = $info->grade_jnotes();
-        if (($this->present || $this->max)
-            && is_object($updates["grades"] ?? null)) {
-            // copy: filtering is per user
-            $updates["grades"] = clone $updates["grades"];
-            if ($this->present) {
-                $this->apply_present($updates["grades"], $old);
-            }
-            if ($this->max) {
-                $this->apply_max($updates["grades"], $old);
+        foreach (["grades", "autogrades"] as $field) {
+            if (($this->present || $this->max)
+                && is_object($updates[$field] ?? null)) {
+                // copy: filtering is per user
+                $updates[$field] = clone $updates[$field];
+                if ($this->present) {
+                    $this->apply_present($updates[$field], $old->$field ?? null);
+                }
+                if ($this->max) {
+                    $this->apply_max($updates[$field], $old->$field ?? null);
+                }
             }
         }
         $new = json_update($old, $updates);
@@ -298,6 +308,18 @@ class UpdateGrade_Batch {
         }
 
         fwrite(STDERR, "{$key}: " . ($this->dry_run ? "would update\n" : "updating\n"));
+        // warn about autograde changes masked by manual grades
+        if (is_object($updates["autogrades"] ?? null)) {
+            foreach (get_object_vars($updates["autogrades"]) as $k => $v) {
+                $oav = $old->autogrades->$k ?? null;
+                $nav = $new->autogrades->$k ?? null;
+                $gv = $new->grades->$k ?? null;
+                if ($gv !== null && json_encode($oav) !== json_encode($nav)) {
+                    fwrite(STDERR, "{$key}: warning: `{$k}` autograde change (" . json_encode($oav) . " → " . json_encode($nav) . ") overridden by manual grade " . json_encode($gv) . "\n");
+                }
+            }
+        }
+
         fwrite(STDOUT, json_encode(self::json_diff($old, $new), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
         if (!$this->dry_run) {
             $info->update_grade_notes($updates);
@@ -316,6 +338,8 @@ class UpdateGrade_Batch {
             "csv: =FILE Read grades from CSV FILE (`-` for stdin)",
             "max Only raise grades, never lower them",
             "present Only modify grades that are already present",
+            "autograde Set autogrades [default with --csv]",
+            "manual,no-autograde Set manual grades [default with --grade]",
             "force,f Allow updates to unknown grade entries",
             "help,h !"
         )->helpopt("help")
@@ -329,12 +353,16 @@ JSON is merged into the user’s grade notes; null values delete keys.
 Example: '{\"grades\":{\"q1ag\":2}}'
 
 With --grade, timermark values may be `now`, a Unix timestamp, or a date.
+--grade sets manual grades unless --autograde is given.
 
-With --csv, each row names a user in an `email`, `github_username`, `huid`,
-`username` or `user` (including `[anonNNN]` or `anonNNN`), or `name`
-column, and sets grades from columns named by grade key. An empty cell
-clears that grade. A `hash` column, if present, names the commit to grade
-for each row; otherwise grades go to the grading commit. With -u, only
+With --csv, each row names a user in an `email`, `github_username`, `huid`
+or `id`, `username` or `user` (including `[anonNNN]` or `anonNNN`), or
+`name` (or `first` and `last`) column, and sets autogrades from columns named by grade key, like the
+pset page uploader (use --manual to set manual grades instead). An empty
+cell clears that grade. A warning is printed if a manual grade overrides
+a changed autograde. A `hash`
+column, if present, names the commit to grade for each row; otherwise
+grades go to the grading commit. With -u, only
 matching rows are applied.")
          ->interleave(true)
          ->maxarg(1)
@@ -359,8 +387,18 @@ matching rows are applied.")
             $updates = (object) [];
         }
 
+        if (isset($arg["autograde"]) && isset($arg["manual"])) {
+            throw new CommandLineException("`--autograde` and `--manual` conflict");
+        } else if ((isset($arg["autograde"]) || isset($arg["manual"]))
+                   && !isset($arg["csv"]) && empty($arg["g"])) {
+            throw new CommandLineException("`--autograde` and `--manual` require `--csv` or `--grade`");
+        }
+
         // keep nested objects as objects so `{}` merges rather than replaces
         $self = new UpdateGrade_Batch($pset, $arg["u"] ?? [], get_object_vars($updates));
+        if (isset($arg["autograde"]) || isset($arg["manual"])) {
+            $self->autograde = isset($arg["autograde"]);
+        }
         foreach ($arg["g"] ?? [] as $g) {
             $self->add_grade_arg($g);
         }
