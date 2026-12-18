@@ -6,6 +6,10 @@ import { GradeClass } from "./gc.js";
 import { input_set_default_value } from "./ui.js";
 
 
+function option_title(opt) {
+    return "" + (typeof opt === "object" ? opt.title || opt.value : opt);
+}
+
 GradeClass.add("select", {
     initialize: function () {
         this.object_options = null;
@@ -117,6 +121,17 @@ GradeClass.add("select", {
         }
         return Math.max(GradeClass.basic_tcell_width.call(this, col),
                         Math.floor(Math.min(w, 10) * 1.25) / 2);
+    },
+    // grade graphs place option `i` (0-based) at x = i + 1
+    tics: function () {
+        return this.options.map((opt, i) => ({x: i + 1, text: option_title(opt)}));
+    },
+    graph_range: function () {
+        return [0.5, this.options.length + 0.5];
+    },
+    graph_text: function (x) {
+        const opt = this.options[Math.round(x) - 1];
+        return opt == null ? "" : option_title(opt);
     },
     justify: "left",
     sort: "forward"

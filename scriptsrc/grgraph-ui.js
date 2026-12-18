@@ -21,16 +21,21 @@ function grgraph_set_types(self) {
     }
     const pi = self.closest(".pa-psetinfo"),
         user_extension = !pi || pi.hasAttribute("data-pa-user-extension"),
+        want_pdf = !d.entry || d.entry.type !== "select",
         plot_types = [];
-    if (d.series.extension && pi && user_extension) {
-        plot_types.push("cdf-extension", "pdf-extension");
+    function add(suffix) {
+        plot_types.push("cdf" + suffix);
+        want_pdf && plot_types.push("pdf" + suffix);
     }
-    plot_types.push("cdf", "pdf");
+    if (d.series.extension && pi && user_extension) {
+        add("-extension");
+    }
+    add("");
     if (d.series.extension && !pi) {
-        plot_types.push("cdf-extension", "pdf-extension");
+        add("-extension");
     }
     if (d.series.noextra) {
-        plot_types.push("cdf-noextra", "pdf-noextra");
+        add("-noextra");
     }
     plot_types.push("all");
     self.setAttribute("data-pa-gg-types", plot_types.join(" "));
@@ -62,11 +67,8 @@ function grgraph_type(self) {
         plot_type = plot_types[0];
     }
     if (plot_types.indexOf(plot_type) < 0) {
-        if (plot_type.substring(0, 3) === "pdf") {
-            plot_type = plot_types[1];
-        } else {
-            plot_type = plot_types[0];
-        }
+        const pdf = plot_type.startsWith("pdf");
+        plot_type = plot_types.find(t => t.startsWith("pdf") === pdf) || plot_types[0];
     }
     if (plot_type !== old_plot_type) {
         self.setAttribute("data-pa-gg-type", plot_type);
@@ -194,12 +196,12 @@ function grgraph_draw() {
 
     // summary
     $(self).find(".statistics").each(function () {
-        const dd = grgr.last_curve_series, stt = [];
+        const dd = grgr.hlcurve_series, stt = [];
         if (dd && dd.mean) {
             stt.push("mean " + dd.mean.toFixed(1));
         }
         if (dd && dd.median) {
-            stt.push("median " + dd.median.toFixed(1));
+            stt.push("median " + (grgr.xlabel(dd.median) ?? dd.median.toFixed(1)));
         }
         if (dd && dd.stddev) {
             stt.push("stddev " + dd.stddev.toFixed(1));

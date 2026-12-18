@@ -530,6 +530,21 @@ class GradeEntry {
         return new GradeError;
     }
 
+    /** @param mixed $v
+     * @return ?int */
+    function select_ordinal($v) {
+        if ($v === null || $v === false || $v === "") {
+            return null;
+        }
+        $vstr = (string) $v;
+        foreach ($this->options as $i => $o) {
+            if ($vstr === (string) (is_object($o) ? $o->value : $o)) {
+                return $i + 1;
+            }
+        }
+        return null;
+    }
+
     /** @param string $v
      * @return null|false|int|float|GradeError */
     static function parse_letter_value($v) {

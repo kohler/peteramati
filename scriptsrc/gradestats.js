@@ -2,6 +2,9 @@
 // Peteramati is Copyright (c) 2006-2024 Eddie Kohler
 // See LICENSE for open-source distribution terms
 
+import { GradeEntry } from "./gradeentry.js";
+
+
 class GradeSeries {
     n;
     cdf;
@@ -268,7 +271,7 @@ export class GradeStats {
         this.pset = d.pset;
         this.psetid = d.psetid;
         this.maxtotal = d.maxtotal || null;
-        this.entry = d.entry || null;
+        this.entry = d.entry ? new GradeEntry(d.entry) : null;
         this.series = {};
         for (let i in d.series) {
             this.series[i] = new GradeSeries(d.series[i]);

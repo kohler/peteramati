@@ -6,7 +6,6 @@ import * as svgutil from "./svgpathutil.js";
 import IntervalSeq from "./intervalseq.js";
 import { sprintf } from "./utils.js";
 import { hasClass, addClass } from "./ui.js";
-import { GradeClass } from "./gc.js";
 
 function mksvg(tag) {
     return document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -23,16 +22,23 @@ export class GradeGraph {
             mainplot = "noextra";
         }
         const dd = d.series[mainplot] || d.series.all,
-            ddmin = dd.min();
-        let xmin = ddmin < 0 ? ddmin - 1 : 0;
-        if (d.entry && d.entry.type === "letter") {
-            xmin = Math.min(65, ddmin < 0 ? ddmin : Math.max(ddmin - 5, 0));
+            ddmin = dd.min(),
+            gc = d.entry ? d.entry.gc : null;
+        this.entry = d.entry;
+        let xmin;
+        if (gc && gc.graph_range) {
+            [xmin, this.max] = gc.graph_range.call(d.entry);
+        } else {
+            xmin = ddmin < 0 ? ddmin - 1 : 0;
+            if (d.entry && d.entry.type === "letter") {
+                xmin = Math.min(65, ddmin < 0 ? ddmin : Math.max(ddmin - 5, 0));
+            }
+            this.max = dd.max();
+            if (d.maxtotal) {
+                this.max = Math.max(this.max, d.maxtotal);
+            }
         }
         this.min = xmin;
-        this.max = dd.max();
-        if (d.maxtotal) {
-            this.max = Math.max(this.max, d.maxtotal);
-        }
         if (this.min == this.max) {
             xmin = this.min = this.min - 1;
             this.max += 1;
@@ -138,10 +144,8 @@ export class GradeGraph {
         this.unyax = function (ay) {
             return -(ay - gh) / gh;
         };
-        if (d.entry && d.entry.type) {
-            const gt = GradeClass.find(d.entry.type);
-            if (gt && gt.tics)
-                this.xtics = gt.tics.call(gt);
+        if (gc && gc.tics) {
+            this.xtics = gc.tics.call(d.entry);
         }
         if (this.max - this.min > 900) {
             this.xfmt = "%.0r";
@@ -318,6 +322,13 @@ export class GradeGraph {
 
     container() {
         return this.svg.closest(".pa-grgraph");
+    }
+
+    /** @param {number} x
+     * @return {?string} */
+    xlabel(x) {
+        const gc = this.entry ? this.entry.gc : null;
+        return gc && gc.graph_text ? gc.graph_text.call(this.entry, x) : null;
     }
 
     #add_path_curve(d, klass, series, prio) {
@@ -662,7 +673,8 @@ export class GradeGraph {
 
         ha[1].setAttribute("transform", `translate(${pt[0]},0)`);
         ha[3].setAttribute("x", pt[0]);
-        ha[3].firstChild.data = sprintf(xfmt, this.unxax(pt[0]));
+        const hx = this.unxax(pt[0]);
+        ha[3].firstChild.data = this.xlabel(hx) ?? sprintf(xfmt, hx);
         var bb = ha[3].getBBox();
         ha[2].setAttribute("x", pt[0] - bb.width / 2 - 2);
         ha[2].setAttribute("width", bb.width + 4);

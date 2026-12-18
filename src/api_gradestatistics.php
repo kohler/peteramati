@@ -135,7 +135,9 @@ class GradeStatistics_API {
                 && (!$sva || $info->user->dropped < $sva)) {
                 continue;
             }
-            if ($ge) {
+            if ($ge && $ge->type === "select") {
+                $total = $ge->select_ordinal($info->grade_value($ge));
+            } else if ($ge) {
                 $total = $info->grade_value($ge);
             } else {
                 $total = $info->visible_total();
