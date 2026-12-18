@@ -24,6 +24,14 @@ class GradingCommit_Batch {
     public $clear = false;
     /** @var bool */
     public $nograde = false;
+    /** @var 'set'|'list' */
+    public $mode = "set";
+    /** @var bool */
+    public $stale = false;
+    /** @var bool */
+    public $nontrivial = false;
+    /** @var ?bool */
+    public $locked;
     /** @var list<string> */
     public $usermatch = [];
     /** @var ?string */
@@ -109,8 +117,49 @@ class GradingCommit_Batch {
         return "~{$info->user->username}/{$info->pset->urlkey}/{$hash}";
     }
 
+    /** @param ?CommitRecord $c
+     * @param ?string $hash
+     * @return string */
+    private function unparse_commit($c, $hash) {
+        $hash = $c ? $c->hash : $hash;
+        $date = $c ? date("Y-m-d\\TH:i", $c->commitat) : "-";
+        return ($hash ? substr($hash, 0, 12) : "-") . " " . $date;
+    }
+
+    /** @return int */
+    function run_list() {
+        $viewer = $this->conf->site_contact();
+        $sset = new StudentSet($viewer, $this->sset_flags, [$this, "test_user"]);
+        $sset->set_pset($this->pset);
+
+        $nlisted = 0;
+        foreach ($sset as $info) {
+            if (!$info->repo) {
+                continue;
+            }
+            $gh = $info->grading_hash();
+            if ($this->locked !== null
+                && (!$gh || ($info->rpi()->placeholder === RepositoryPsetInfo::PL_LOCKED) !== $this->locked)) {
+                continue;
+            }
+            $lc = $this->nontrivial ? $info->latest_nontrivial_commit() : $info->latest_commit();
+            if ($this->stale && (!$gh || !$lc || $lc->hash === $gh)) {
+                continue;
+            }
+            $gc = $gh ? $info->connected_commit($gh) : null;
+            fwrite(STDOUT, $this->unparse_hashless_key($info) . " "
+                   . $this->unparse_commit($gc, $gh) . " "
+                   . $this->unparse_commit($lc, null) . "\n");
+            ++$nlisted;
+        }
+        return $nlisted > 0 ? 0 : 1;
+    }
+
     /** @return int */
     function run() {
+        if ($this->mode === "list") {
+            return $this->run_list();
+        }
         $viewer = $this->conf->site_contact();
         $sset = new StudentSet($viewer, $this->sset_flags, [$this, "test_user"]);
         $sset->set_pset($this->pset);
@@ -155,17 +204,21 @@ class GradingCommit_Batch {
             "do-not-grade,no-grade Mark as do-not-grade",
             "f,force Override commit locks",
             "lock Set commit locks",
+            "stale !list Only list grading commits that differ from the latest commit",
+            "nontrivial !list Compare with the latest nontrivial commit",
+            "locked !list Only list locked grading commits",
+            "unlocked !list Only list unlocked grading commits",
             "q,quiet",
             "V,verbose",
             "help"
         )->helpopt("help")
-         ->description("Usage: php batch/gradingcommit.php -p PSET [-u USERS...] [--cq C]")
+         ->subcommand(
+            "set Set grading commits (default)",
+            "list List grading and latest commits"
+        )->description("Usage: php batch/gradingcommit.php [set] -p PSET [-u USERS...] [--cq C]
+       php batch/gradingcommit.php list -p PSET [-u USERS...] [--stale] [--locked|--unlocked]")
          ->otheropt(false)
          ->parse($argv);
-
-        if (($mode = $arg["_subcommand"] ?? null) === null) {
-            $mode = isset($arg["p"]) || isset($arg["r"]) ? "add" : "list";
-        }
 
         $pset_arg = $arg["p"] ?? "";
         $pset = $conf->pset_by_key($pset_arg);
@@ -180,6 +233,14 @@ class GradingCommit_Batch {
         $self->lock = isset($arg["lock"]);
         $self->clear = isset($arg["clear"]);
         $self->nograde = isset($arg["do-not-grade"]);
+        $self->mode = $arg["_subcommand"] ?? "set";
+        $self->stale = isset($arg["stale"]);
+        $self->nontrivial = isset($arg["nontrivial"]);
+        if (isset($arg["locked"]) && isset($arg["unlocked"])) {
+            throw new CommandLineException("`--locked` and `--unlocked` conflict");
+        } else if (isset($arg["locked"]) || isset($arg["unlocked"])) {
+            $self->locked = isset($arg["locked"]);
+        }
         if (isset($arg["H"])) {
             if ($arg["H"] === "" || $arg["H"] === "none") {
                 $self->clear = true;
