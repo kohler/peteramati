@@ -25,6 +25,7 @@ import { run } from "./run.js";
 import { run_settings_load } from "./run-settings.js";
 import { grgraph } from "./grgraph-ui.js";
 import "./grgraph-highlight.js";
+import "./overview.js";
 import { leaderboard } from "./leaderboard.js";
 import { GradeEntry, GradeSheet } from "./gradeentry.js";
 import "./gc-checkbox.js";

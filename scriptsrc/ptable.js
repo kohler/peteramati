@@ -1284,7 +1284,7 @@ function pa_render_pset_table(ptconf) {
             } catch {
             }
         }
-        if (!sort.f || !/^\w+$/.test(sort.f)) {
+        if (!sort.f || !/^[\w/]+$/.test(sort.f)) {
             sort.f = "name";
         }
         if (sort.rev !== 1 && sort.rev !== -1) {
@@ -1347,8 +1347,23 @@ function pa_render_pset_table(ptconf) {
         }
         const need_ngrades = ngrades_expected === -2;
 
+        function grade_columns() {
+            const gi = ptconf.gradesheet, gcol = [];
+            for (let i = 0; i !== gi.value_order.length; ++i) {
+                const ge = gi.entries[gi.value_order[i]];
+                gcol.push(ge.configure_column({
+                    type: "grade",
+                    name: "/g/" + ge.key,
+                    gidx: i,
+                    gkey: ge.key,
+                    ptconf: ptconf
+                }));
+            }
+            return gcol;
+        }
+
         if (ptconf.requested_columns) {
-            col = ptconf.requested_columns;
+            col = ptconf.requested_columns.flatMap(c => c === "grades" ? grade_columns() : [c]);
         } else {
             col = ["rownumber"];
             if (ptconf.checkbox) {
@@ -1371,17 +1386,7 @@ function pa_render_pset_table(ptconf) {
             if (ptconf.need_total) {
                 col.push("total");
             }
-            let gi = ptconf.gradesheet;
-            for (let i = 0; i !== gi.value_order.length; ++i) {
-                const ge = gi.entries[gi.value_order[i]];
-                col.push(ge.configure_column({
-                    type: "grade",
-                    name: "/g/" + ge.key,
-                    gidx: i,
-                    gkey: ge.key,
-                    ptconf: ptconf
-                }));
-            }
+            col.push(...grade_columns());
             if (need_ngrades) {
                 col.push("ngrades");
             }

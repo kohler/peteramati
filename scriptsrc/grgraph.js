@@ -504,7 +504,7 @@ export class GradeGraph {
     typed_annotation(klass) {
         const dot = mksvg("circle");
         dot.setAttribute("class", "pa-gg-mark hl-" + (klass || "main"));
-        dot.setAttribute("r", !klass || klass === "main" ? 5 : 3.5);
+        dot.setAttribute("r", !klass || klass === "main" || klass === "hover" ? 5 : 3.5);
         return dot;
     }
 

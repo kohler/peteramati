@@ -7,6 +7,7 @@ import { hoturl } from "./hoturl.js";
 import { wstorage } from "./utils.js";
 import { GradeGraph } from "./grgraph.js";
 import { GradeKde, GradeStats } from "./gradestats.js";
+import { grgraph_profile } from "./grgraph-profile.js";
 
 
 function mksvg(tag) {
@@ -251,7 +252,30 @@ function grgraph_draw() {
     $(self).off("redrawgraph").on("redrawgraph", grgraph_draw);
 }
 
+// Make each graph in `self`'s grid span `data-pa-columns` columns, or as
+// many as the grid has. Spans are cleared while measuring, since a span wider
+// than the grid adds implicit columns.
+function grgraph_set_columns(self) {
+    const grid = self.parentElement;
+    if (!grid || !self.hasAttribute("data-pa-columns")) {
+        return;
+    }
+    const spanned = grid.querySelectorAll(":scope > [data-pa-columns]");
+    for (const e of spanned) {
+        e.style.gridColumn = "";
+    }
+    const tracks = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).length;
+    for (const e of spanned) {
+        const n = +e.getAttribute("data-pa-columns");
+        n > 0 && (e.style.gridColumn = `span ${Math.min(n, tracks)}`);
+    }
+}
+
 export function grgraph() {
+    grgraph_set_columns(this);
+    if (this.hasAttribute("data-pa-profile")) {
+        return grgraph_profile.call(this);
+    }
     const self = this, arg = {};
     if (self.hasAttribute("data-pa-pset")) {
         arg.pset = self.getAttribute("data-pa-pset");

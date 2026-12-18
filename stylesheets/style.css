@@ -4007,6 +4007,49 @@ input.pa-gradewidth, textarea.pa-gradewidth {
 	fill: #1b600b;
 	color: #1b600b;
 }
+.hl-hover {
+	fill: #f5b700;
+	color: #f5b700;
+}
+.pa-gg-profile > path {
+	fill: none;
+	stroke: #22222255;
+	stroke-width: 1;
+}
+.pa-gg-profile > circle {
+	fill: #22222255;
+	stroke: none;
+}
+.pa-gg-has-hl > .pa-gg-profile > path {
+	stroke: #2222221c;
+}
+.pa-gg-has-hl > .pa-gg-profile > circle {
+	fill: #2222221c;
+}
+.pa-gg-profile.pa-gg-profile-hl > path {
+	stroke: currentColor;
+	stroke-width: 2.5;
+}
+.pa-gg-profile.pa-gg-profile-hl > circle {
+	fill: currentColor;
+	stroke: currentColor;
+	stroke-width: 2.5;
+}
+.pa-gg-profile-axis {
+	fill: none;
+	stroke: #888888;
+}
+.pa-gg-profile-tic {
+	text-anchor: start;
+	font-size: 0.7rem;
+	paint-order: stroke;
+	stroke: #ffffff;
+	stroke-width: 3px;
+}
+.pa-gg-profile-name {
+	pointer-events: none;
+	font-size: 0.8rem;
+}
 .pa-gg-cdf, .pa-gg-pdf {
 	stroke: #222222;
 	stroke-width: 2.5;
@@ -4065,11 +4108,11 @@ input.pa-gradewidth, textarea.pa-gradewidth {
 	font-size: 90%;
 	margin: 1rem auto 0;
 }
-.js-grgraph-flip.prev {
+.js-grgraph-flip.prev, .js-grgraph-profile-flip.prev {
 	float: left;
 	padding-right: 1rem;
 }
-.js-grgraph-flip.next {
+.js-grgraph-flip.next, .js-grgraph-profile-flip.next {
 	float: right;
 	padding-left: 1rem;
 }
@@ -4080,12 +4123,22 @@ input.pa-gradewidth, textarea.pa-gradewidth {
 	position: relative;
 }
 .pa-grade-overview-users {
-	position: relative;
-	overflow: scroll;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 	min-height: 25vh;
 }
-#pa-overview-table {
-	position: absolute;
+.pa-grade-overview-table {
+	position: relative;
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.pa-grade-overview-table > .gtable-container-0 {
+	margin-right: 0;
+	margin-bottom: 0;
 }
 .pa-gradegrid {
 	display: grid;
@@ -4099,12 +4152,24 @@ input.pa-gradewidth, textarea.pa-gradewidth {
 .pa-gradegrid > .pa-grgraph > .pa-plot {
 	height: 20vh;
 }
+.pa-gradegrid > .pa-grgraph.pa-grgraph-profile {
+	grid-column: 1 / -1;
+}
+.pa-gradegrid > .pa-grgraph.pa-grgraph-profile > .pa-plot {
+	height: 40vh;
+}
 .pa-gradegrid > .pa-grgraph.pa-grp-hidden {
 	margin: 0;
 }
 @media screen and (min-width: 600px) {
 .pa-grade-overview {
 	grid-template-columns: minmax(250px, 30vw) auto;
+}
+.pa-grade-overview-users {
+	position: sticky;
+	top: 0;
+	align-self: start;
+	height: 100vh;
 }
 .pa-gradegrid {
 	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

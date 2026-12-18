@@ -106,6 +106,9 @@ export class GradeEntry {
     }
 
     abbr() {
+        if (this.short_title) {
+            return this.short_title;
+        }
         this._abbr || this.compute_abbr();
         return this._abbr;
     }

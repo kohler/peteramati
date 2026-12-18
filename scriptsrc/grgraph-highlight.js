@@ -54,7 +54,7 @@ function update(where, color, attr) {
     $(where).find(".pa-grgraph").each(function () {
         const old_attr = this.getAttribute(key) || "", that = this;
         if (old_attr !== attr
-            && (color === "main" || this.getAttribute("data-pa-pset") !== "course")) {
+            && (color === "main" || color === "hover" || this.getAttribute("data-pa-pset") !== "course")) {
             attr ? this.setAttribute(key, attr) : this.removeAttribute(key);
             window.requestAnimationFrame(function () {
                 const gg = that.pa__gradegraph;
@@ -181,6 +181,12 @@ handle_ui.on("js-grgraph-highlight-course", function () {
         hash_modify({hr: a.length ? a.join(" ") : null});
     }
     update_course(a.join(" "), 0);
+});
+
+$(document).on("mouseenter", ".pa-grade-overview tr[data-pa-uid]", function () {
+    update(this.closest("form"), "hover", this.getAttribute("data-pa-uid"));
+}).on("mouseleave", ".pa-grade-overview tr[data-pa-uid]", function () {
+    update(this.closest("form"), "hover", "");
 });
 
 if (want_grgraph_hash()) {
