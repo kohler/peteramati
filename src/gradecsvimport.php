@@ -17,11 +17,75 @@ class GradeCsvImport {
     /** Columns that identify a user, in order of preference. */
     const USER_COLUMNS = ["email", "github_username", "huid", "id", "username", "user", "name", "first", "last"];
 
+    /** Header adjustments accepted by `adjust_csv`. */
+    const ADJUSTMENTS = ["auto", "none", "gradescope1"];
+
+    /** Gradescope score export columns, mapped to import columns. */
+    const GRADESCOPE1_COLUMNS = [
+        "First Name" => "first", "Last Name" => "last", "SID" => "id",
+        "Email" => "email", "Sections" => "", "Total Score" => "",
+        "Max Points" => "", "Status" => "", "Submission ID" => "",
+        "Submission Time" => "", "Lateness (H:M:S)" => "",
+        "View Count" => "", "Submission Count" => ""
+    ];
+
+    /** Gradescope score export question column, like `1.2: TITLE (2.0 pts)`. */
+    const GRADESCOPE1_QUESTION_REGEX = '/\A(\d+)\.(\d+): .* \([\d.]+ pts\)\z/';
+
     /** @param bool $autogrades */
     function __construct(Pset $pset, $autogrades) {
         $this->conf = $pset->conf;
         $this->pset = $pset;
         $this->autogrades = $autogrades;
+    }
+
+    /** Return the adjustment appropriate for `$header`, if any.
+     * @param list<string> $header
+     * @return ?string */
+    static function detect_adjustment($header) {
+        if (in_array("Submission Count", $header, true)
+            && !empty(preg_grep(self::GRADESCOPE1_QUESTION_REGEX, $header))) {
+            return "gradescope1";
+        }
+        return null;
+    }
+
+    /** Map a Gradescope score export header to import columns. Question
+     * columns like `1.2: TITLE (2.0 pts)` become grade keys like `q1bg`;
+     * subquestions past 26 are left alone.
+     * @param list<string> $header
+     * @return list<string> */
+    static private function adjust_header_gradescope1($header) {
+        $nh = [];
+        foreach ($header as $h) {
+            if (isset(self::GRADESCOPE1_COLUMNS[$h])) {
+                $nh[] = self::GRADESCOPE1_COLUMNS[$h];
+            } else if (preg_match(self::GRADESCOPE1_QUESTION_REGEX, $h, $m)
+                       && ($sub = intval($m[2])) >= 1
+                       && $sub <= 26) {
+                $nh[] = "q{$m[1]}" . chr(ord("a") + $sub - 1) . "g";
+            } else {
+                $nh[] = $h;
+            }
+        }
+        return $nh;
+    }
+
+    /** Adjust `$csv`’s header according to `$adjustment`, which is one of
+     * `ADJUSTMENTS`. `auto` applies the adjustment appropriate for the
+     * header, if any. Return the adjustment applied, or `null`.
+     * @param string $adjustment
+     * @return ?string */
+    static function adjust_csv(CsvParser $csv, $adjustment = "auto") {
+        assert(in_array($adjustment, self::ADJUSTMENTS, true));
+        if ($adjustment === "auto") {
+            $adjustment = self::detect_adjustment($csv->header());
+        }
+        if ($adjustment !== "gradescope1") {
+            return null;
+        }
+        $csv->set_header(self::adjust_header_gradescope1($csv->header()));
+        return $adjustment;
     }
 
     /** @param list<string> $header

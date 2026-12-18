@@ -197,6 +197,7 @@ class PsetRequest {
         $import = new GradeCsvImport($this->pset, true);
         $csv = new CsvParser($text);
         $csv->set_header($csv->next_list());
+        GradeCsvImport::adjust_csv($csv);
         $errors = [];
         while (($line = $csv->next_row())) {
             list($user, $who, $warnings) = $import->find_user($line);

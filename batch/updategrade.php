@@ -34,6 +34,8 @@ class UpdateGrade_Batch {
     public $csv_text;
     /** @var string */
     public $csv_name = "";
+    /** @var string */
+    public $csv_adjustment = "auto";
 
     /** @param list<string> $usermatch
      * @param array $updates */
@@ -189,6 +191,10 @@ class UpdateGrade_Batch {
         $import = new GradeCsvImport($this->pset, $this->autograde ?? true);
         $csv = new CsvParser($this->csv_text);
         $csv->set_header($csv->next_list());
+        $adjustment = GradeCsvImport::adjust_csv($csv, $this->csv_adjustment);
+        if ($adjustment !== null && $this->csv_adjustment === "auto") {
+            fwrite(STDERR, "{$this->csv_name}: using `--adjust-csv={$adjustment}`\n");
+        }
         $header = $csv->header();
         $hash_column = !$this->pset->gitless_grades && in_array("hash", $header, true);
         if ($hash_column) {
@@ -335,7 +341,9 @@ class UpdateGrade_Batch {
             "commit:,c: =HASH Update grades for commit HASH [grading commit]",
             "dry-run,d Print result without saving",
             "g[],grade[] =KEY=VALUE Set grade KEY to VALUE",
-            "csv: =FILE Read grades from CSV FILE (`-` for stdin)",
+            "csv Read grades from CSV FILE argument or stdin",
+            "adjust-csv: =ADJUSTMENT Adjust CSV header (`auto`, `none`, `gradescope1`) [auto]",
+            "no-adjust-csv Same as `--adjust-csv=none`",
             "max Only raise grades, never lower them",
             "present Only modify grades that are already present",
             "autograde Set autogrades [default with --csv]",
@@ -347,7 +355,7 @@ class UpdateGrade_Batch {
 Usage: php batch/updategrade.php [OPTION...] -p PSET [-u USER...] [-- JSON]
        php batch/updategrade.php [OPTION...] -p PSET [-u USER...] < JSON
        php batch/updategrade.php [OPTION...] -p PSET [-u USER...] -g KEY=VALUE...
-       php batch/updategrade.php [OPTION...] -p PSET [-u USER...] --csv FILE
+       php batch/updategrade.php [OPTION...] -p PSET [-u USER...] --csv [FILE]
 
 JSON is merged into the user’s grade notes; null values delete keys.
 Example: '{\"grades\":{\"q1ag\":2}}'
@@ -363,7 +371,17 @@ cell clears that grade. A warning is printed if a manual grade overrides
 a changed autograde. A `hash`
 column, if present, names the commit to grade for each row; otherwise
 grades go to the grading commit. With -u, only
-matching rows are applied.")
+matching rows are applied.
+
+With --csv, the header is adjusted automatically: if the CSV has a
+`Submission Count` column and a question column like `1.1: TITLE (2.0
+pts)`, the `gradescope1` adjustment applies. --adjust-csv=ADJUSTMENT
+names the adjustment explicitly; --no-adjust-csv turns adjustment off.
+
+--adjust-csv=gradescope1 accepts a Gradescope score export: question
+columns like `1.2: TITLE (2.0 pts)` become grade keys like `q1bg`; `First
+Name`, `Last Name`, `SID`, and `Email` become `first`, `last`, `id`, and
+`email`; and other Gradescope metadata columns are ignored.")
          ->interleave(true)
          ->maxarg(1)
          ->parse($argv);
@@ -373,9 +391,21 @@ matching rows are applied.")
             $pset_keys = array_values(array_map(function ($p) { return $p->key; }, $conf->psets()));
             throw (new CommandLineException($pset_arg === "" ? "`--pset` required" : "Pset `{$pset_arg}` not found"))->add_context("(Options are " . join(", ", $pset_keys) . ".)");
         }
+        if (isset($arg["adjust-csv"]) || isset($arg["no-adjust-csv"])) {
+            if (!isset($arg["csv"])) {
+                $opt = isset($arg["adjust-csv"]) ? "--adjust-csv" : "--no-adjust-csv";
+                throw new CommandLineException("`{$opt}` requires `--csv`");
+            } else if (isset($arg["adjust-csv"]) && isset($arg["no-adjust-csv"])) {
+                throw new CommandLineException("`--adjust-csv` and `--no-adjust-csv` conflict");
+            } else if (isset($arg["adjust-csv"])
+                       && !in_array($arg["adjust-csv"], GradeCsvImport::ADJUSTMENTS, true)) {
+                throw (new CommandLineException("Unknown CSV adjustment `{$arg["adjust-csv"]}`"))->add_context("(Options are " . join(", ", GradeCsvImport::ADJUSTMENTS) . ".)");
+            }
+        }
+
         if (isset($arg["csv"])) {
-            if (isset($arg["_"][0]) || !empty($arg["g"])) {
-                throw new CommandLineException("`--csv` cannot be combined with JSON or `--grade`");
+            if (!empty($arg["g"])) {
+                throw new CommandLineException("`--csv` cannot be combined with `--grade`");
             }
             $updates = (object) [];
         } else if (isset($arg["_"][0]) || empty($arg["g"])) {
@@ -403,12 +433,16 @@ matching rows are applied.")
             $self->add_grade_arg($g);
         }
         if (isset($arg["csv"])) {
-            $self->csv_name = $arg["csv"] === "-" ? "<stdin>" : $arg["csv"];
-            $text = $arg["csv"] === "-" ? stream_get_contents(STDIN) : @file_get_contents($arg["csv"]);
+            $file = $arg["_"][0] ?? "-";
+            $self->csv_name = $file === "-" ? "<stdin>" : $file;
+            $text = $file === "-" ? stream_get_contents(STDIN) : @file_get_contents($file);
             if ($text === false) {
                 throw new CommandLineException("{$self->csv_name}: Cannot read file");
+            } else if (trim($text) === "") {
+                throw new CommandLineException("{$self->csv_name}: Empty CSV");
             }
             $self->csv_text = $text;
+            $self->csv_adjustment = isset($arg["no-adjust-csv"]) ? "none" : ($arg["adjust-csv"] ?? "auto");
         }
         $self->hash = $arg["commit"] ?? null;
         $self->dry_run = isset($arg["dry-run"]);
