@@ -25,13 +25,17 @@ class GradingCommit_Batch {
     /** @var bool */
     public $nograde = false;
     /** @var 'set'|'list' */
-    public $mode = "set";
+    public $mode = "list";
     /** @var bool */
     public $stale = false;
     /** @var bool */
     public $nontrivial = false;
     /** @var ?bool */
     public $locked;
+    /** @var bool */
+    public $absent = false;
+    /** @var ?bool */
+    public $anonymous;
     /** @var list<string> */
     public $usermatch = [];
     /** @var ?string */
@@ -89,14 +93,14 @@ class GradingCommit_Batch {
     /** @return bool */
     function test_user(Contact $user) {
         if (empty($this->usermatch)) {
-            $user->set_anonymous($this->pset->anonymous);
+            $user->set_anonymous($this->anonymous ?? $this->pset->anonymous);
             return true;
         } else if ($this->match($user->email)
                    || $this->match($user->github_username)) {
-            $user->set_anonymous(false);
+            $user->set_anonymous($this->anonymous ?? false);
             return true;
         } else if ($this->match($user->anon_username)) {
-            $user->set_anonymous(true);
+            $user->set_anonymous($this->anonymous ?? true);
             return true;
         } else {
             return false;
@@ -117,29 +121,51 @@ class GradingCommit_Batch {
         return "~{$info->user->username}/{$info->pset->urlkey}/{$hash}";
     }
 
-    /** @param ?CommitRecord $c
-     * @param ?string $hash
+    /** @param ?int $t
      * @return string */
-    private function unparse_commit($c, $hash) {
-        $hash = $c ? $c->hash : $hash;
-        $date = $c ? date("Y-m-d\\TH:i", $c->commitat) : "-";
-        return ($hash ? substr($hash, 0, 12) : "-") . " " . $date;
+    private static function unparse_time($t) {
+        return $t ? date("Y-m-d H:i:s", $t) : "";
     }
 
     /** @return int */
     function run_list() {
+        $anonymous = $this->anonymous ?? $this->pset->anonymous;
+        if ($anonymous) {
+            $header = ["anon_username"];
+        } else {
+            $header = ["first", "last", "email"];
+        }
+        array_push($header, "grading_hash", "grading_time", "locked",
+                   "latest_hash", "latest_time");
+        $csv = (new CsvGenerator)->set_stream(STDOUT)->select($header);
+
         $viewer = $this->conf->site_contact();
         $sset = new StudentSet($viewer, $this->sset_flags, [$this, "test_user"]);
         $sset->set_pset($this->pset);
 
         $nlisted = 0;
         foreach ($sset as $info) {
+            $u = $info->user;
+            if ($anonymous) {
+                $row = ["anon_username" => $u->anon_username];
+            } else {
+                $row = ["first" => $u->firstName, "last" => $u->lastName, "email" => $u->email];
+            }
             if (!$info->repo) {
+                if ($this->absent) {
+                    $csv->add_row($row);
+                    ++$nlisted;
+                }
                 continue;
             }
             $gh = $info->grading_hash();
+            $placeholder = $info->rpi()->placeholder;
+            if ($this->absent
+                && ($gh || $placeholder === RepositoryPsetInfo::PL_DONOTGRADE)) {
+                continue;
+            }
             if ($this->locked !== null
-                && (!$gh || ($info->rpi()->placeholder === RepositoryPsetInfo::PL_LOCKED) !== $this->locked)) {
+                && (!$gh || ($placeholder === RepositoryPsetInfo::PL_LOCKED) !== $this->locked)) {
                 continue;
             }
             $lc = $this->nontrivial ? $info->latest_nontrivial_commit() : $info->latest_commit();
@@ -147,11 +173,15 @@ class GradingCommit_Batch {
                 continue;
             }
             $gc = $gh ? $info->connected_commit($gh) : null;
-            fwrite(STDOUT, $this->unparse_hashless_key($info) . " "
-                   . $this->unparse_commit($gc, $gh) . " "
-                   . $this->unparse_commit($lc, null) . "\n");
+            $row["grading_hash"] = $gc ? $gc->hash : $gh;
+            $row["grading_time"] = self::unparse_time($gc ? $gc->commitat : null);
+            $row["locked"] = $gh && $placeholder === RepositoryPsetInfo::PL_LOCKED ? "yes" : "";
+            $row["latest_hash"] = $lc ? $lc->hash : "";
+            $row["latest_time"] = self::unparse_time($lc ? $lc->commitat : null);
+            $csv->add_row($row);
             ++$nlisted;
         }
+        $csv->flush();
         return $nlisted > 0 ? 0 : 1;
     }
 
@@ -195,7 +225,7 @@ class GradingCommit_Batch {
 
     /** @return GradingCommit_Batch */
     static function make_args(Conf $conf, $argv) {
-        $arg = (new Getopt)->long(
+        $getopt = (new Getopt)->long(
             "p:,pset: Problem set",
             "u[]+,user[]+ Match these users",
             "H:,hash:,commit: Use this commit",
@@ -208,17 +238,26 @@ class GradingCommit_Batch {
             "nontrivial !list Compare with the latest nontrivial commit",
             "locked !list Only list locked grading commits",
             "unlocked !list Only list unlocked grading commits",
+            "absent !list Only list students with no grading commit",
+            "anonymous,anon !list Force anonymous output",
+            "no-anonymous,nonanonymous,no-anon,nonanon,open !list Force non-anonymous output",
             "q,quiet",
             "V,verbose",
             "help"
         )->helpopt("help")
          ->subcommand(
-            "set Set grading commits (default)",
-            "list List grading and latest commits"
-        )->description("Usage: php batch/gradingcommit.php [set] -p PSET [-u USERS...] [--cq C]
-       php batch/gradingcommit.php list -p PSET [-u USERS...] [--stale] [--locked|--unlocked]")
-         ->otheropt(false)
-         ->parse($argv);
+            "list List grading and latest commits (default)",
+            "set Set grading commits"
+        )->description("Usage: php batch/gradingcommit.php [list] -p PSET [-u USERS...] [--stale|--absent] [--locked|--unlocked] [--anon|--no-anon]
+       php batch/gradingcommit.php set -p PSET [-u USERS...] [--cq C]")
+         ->otheropt(false);
+        // default subcommand is `list`
+        if (count($argv) < 2
+            || ($argv[1] !== "--help"
+                && $getopt->find_subcommand($argv[1]) === null)) {
+            array_splice($argv, 1, 0, ["list"]);
+        }
+        $arg = $getopt->parse($argv);
 
         $pset_arg = $arg["p"] ?? "";
         $pset = $conf->pset_by_key($pset_arg);
@@ -233,13 +272,22 @@ class GradingCommit_Batch {
         $self->lock = isset($arg["lock"]);
         $self->clear = isset($arg["clear"]);
         $self->nograde = isset($arg["do-not-grade"]);
-        $self->mode = $arg["_subcommand"] ?? "set";
+        $self->mode = $arg["_subcommand"] ?? "list";
         $self->stale = isset($arg["stale"]);
         $self->nontrivial = isset($arg["nontrivial"]);
         if (isset($arg["locked"]) && isset($arg["unlocked"])) {
             throw new CommandLineException("`--locked` and `--unlocked` conflict");
         } else if (isset($arg["locked"]) || isset($arg["unlocked"])) {
             $self->locked = isset($arg["locked"]);
+        }
+        $self->absent = isset($arg["absent"]);
+        if (isset($arg["anonymous"]) && isset($arg["no-anonymous"])) {
+            throw new CommandLineException("`--anonymous` and `--no-anonymous` conflict");
+        } else if (isset($arg["anonymous"]) || isset($arg["no-anonymous"])) {
+            $self->anonymous = isset($arg["anonymous"]);
+        }
+        if ($self->absent && ($self->stale || $self->locked !== null)) {
+            throw new CommandLineException("`--absent` conflicts with `--stale`, `--locked`, and `--unlocked`");
         }
         if (isset($arg["H"])) {
             if ($arg["H"] === "" || $arg["H"] === "none") {

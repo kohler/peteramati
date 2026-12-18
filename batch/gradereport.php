@@ -28,12 +28,15 @@ class GradeReport_Batch {
     public $ge = [];
     /** @var int */
     public $sset_flags;
+    /** @var bool */
+    public $anonymous;
 
     /** @param list<string> $usermatch */
     function __construct(Pset $pset, $usermatch = []) {
         $this->conf = $pset->conf;
         $this->pset = $pset;
         $this->sset_flags = 0;
+        $this->anonymous = $pset->anonymous;
         $umatch = [];
         foreach ($usermatch as $u) {
             while (str_ends_with($u, ",")) {
@@ -76,15 +79,11 @@ class GradeReport_Batch {
 
     /** @return bool */
     function test_user(Contact $user) {
-        if (empty($this->usermatch)) {
-            $user->set_anonymous($this->pset->anonymous);
-            return true;
-        } else if ($this->match($user->email)
-                   || $this->match($user->github_username)) {
-            $user->set_anonymous(false);
-            return true;
-        } else if ($this->match($user->anon_username)) {
-            $user->set_anonymous(true);
+        if (empty($this->usermatch)
+            || $this->match($user->email)
+            || $this->match($user->github_username)
+            || $this->match($user->anon_username)) {
+            $user->set_anonymous($this->anonymous);
             return true;
         }
         return false;
@@ -136,7 +135,17 @@ class GradeReport_Batch {
     }
 
     private function add_row(CsvGenerator $csv, PsetView $info, $hash) {
-        $row = ["email" => $info->user->email];
+        $u = $info->user;
+        if ($this->anonymous) {
+            $row = ["anon_username" => $u->anon_username];
+        } else {
+            $row = [
+                "first" => $u->firstName,
+                "last" => $u->lastName,
+                "email" => $u->email,
+                "id" => $u->huid
+            ];
+        }
         if (!$this->pset->gitless_grades) {
             $row["hash"] = $hash;
             $row["timestamp"] = $info->commit()->commitat;
@@ -170,7 +179,11 @@ class GradeReport_Batch {
             $this->ge = iterator_to_array($this->pset->grades());
         }
 
-        $header = ["email"];
+        if ($this->anonymous) {
+            $header = ["anon_username"];
+        } else {
+            $header = ["first", "last", "email", "id"];
+        }
         if (!$this->pset->gitless_grades) {
             $header[] = "hash";
             $header[] = "timestamp";
@@ -223,11 +236,13 @@ class GradeReport_Batch {
             "commit-query:,cq:,commitq: Use commits matching this search",
             "g[]+,grade[]+ Include these grades",
             "history Report all versions",
+            "anonymous,anon Force anonymous output",
+            "no-anonymous,nonanonymous,no-anon,nonanon,open Force non-anonymous output",
             "q,quiet",
             "V,verbose",
             "help"
         )->helpopt("help")
-         ->description("Usage: php batch/gradereport.php -p PSET [-u USERS...] [--cq C]")
+         ->description("Usage: php batch/gradereport.php -p PSET [-u USERS...] [--cq C] [--anon|--no-anon]")
          ->otheropt(false)
          ->parse($argv);
 
@@ -242,6 +257,13 @@ class GradeReport_Batch {
         $self->verbose = isset($arg["V"]);
         $self->all = isset($arg["all"]);
         $self->history = isset($arg["history"]);
+        if (isset($arg["anonymous"]) && isset($arg["no-anonymous"])) {
+            throw new CommandLineException("`--anonymous` and `--no-anonymous` conflict");
+        } else if (isset($arg["anonymous"])) {
+            $self->anonymous = true;
+        } else if (isset($arg["no-anonymous"])) {
+            $self->anonymous = false;
+        }
         if ($self->history && !$pset->grades_history) {
             throw new CommandLineException("Pset `{$pset->key}` does not support `--history`");
         }
